@@ -1,4 +1,4 @@
-# iDiagnose
+# iDiagnose https://i-diagnose.vercel.app/
 
 iDiagnose checks the audio route used by this page, helps compare left and right playback, and applies a 10-band EQ to a shared Chrome music tab, local audio and selected test signals. Use desktop Chrome on localhost or HTTPS.
 
