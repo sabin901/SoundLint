@@ -109,7 +109,10 @@ export interface AppState {
   preampNode: GainNode | null;
   filters: BiquadFilterNode[];
   curveFilters: BiquadFilterNode[];
-  pannerNode: StereoPannerNode | null;
+  balanceLeftNode: GainNode | null;
+  balanceRightNode: GainNode | null;
+  balanceMergerNode: ChannelMergerNode | null;
+  limiterNode: DynamicsCompressorNode | null;
   analyserNode: AnalyserNode | null;
   mediaSourceNode: MediaElementAudioSourceNode | null;
   activeTestStop: (() => void) | null;
@@ -138,7 +141,10 @@ export const state: AppState = {
   preampNode: null,
   filters: [],
   curveFilters: [],
-  pannerNode: null,
+  balanceLeftNode: null,
+  balanceRightNode: null,
+  balanceMergerNode: null,
+  limiterNode: null,
   analyserNode: null,
   mediaSourceNode: null,
   activeTestStop: null,
@@ -165,7 +171,8 @@ export function formatFreq(hz: number): string {
 }
 
 export function formatDb(db: number): string {
-  return `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`;
+  const clean = Math.abs(db) < 0.05 ? 0 : db;
+  return `${clean > 0 ? '+' : ''}${clean.toFixed(1)} dB`;
 }
 
 export function formatBalance(val: number): string {
@@ -184,7 +191,10 @@ export function setPill(el: HTMLElement, text: string, level: StatusLevel): void
 
 export async function readJsonSafe(res: Response): Promise<Record<string, unknown>> {
   try {
-    return (await res.json()) as Record<string, unknown>;
+    const parsed: unknown = await res.json();
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
   } catch {
     return {};
   }

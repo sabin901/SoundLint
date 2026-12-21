@@ -653,4 +653,67 @@ test('multi-brand device profiles match cleanly and speakers avoid false headset
   const hfp = speakerReport.checks.find(c => c.id === 'hfp-mic-trap');
   assert.equal(hfp.status, 'ok');
   assert.equal(speakerReport.score, 100);
+  for (const label of ['Marshall Major IV', 'JBL Tune 770NC', 'Jabra Evolve2 75', 'Soundcore Space Q45']) {
+    assert.equal(matchDeviceProfile(label).formFactor, 'over-ear', `Expected over-ear for ${label}`);
+  }
+});
+
+test('engine audit fixes: unscorable breakdown, HFP dedupe, AutoEq bounds, diffs, and classifyFault priority', () => {
+  const unscorable = diagnoseSession({ sampleRate: 48000, outputChannels: 2 });
+  assert.equal(unscorable.score, null);
+  assert.equal(unscorable.scoreBreakdown.length, 0);
+
+  const browserDrop = diagnoseSession({
+    outputLabel: 'AirPods Pro',
+    outputGroupId: 'grp-1',
+    inputLabel: 'AirPods Pro',
+    inputGroupId: 'grp-1',
+    sampleRate: 16000,
+    outputChannels: 1,
+    micActive: true
+  });
+  assert.equal(browserDrop.score, 40, 'Browser-mode low rate (-35) and mono (-25) should not stack HFP (-20)');
+
+  assert.equal(parseAutoEqTxt('Filter 1: ON PK Fc 0.5 Hz Gain 2 dB Q 1').ok, false);
+  assert.equal(parseAutoEqTxt('Filter 1: ON PK Fc 1000 Hz Gain 2 dB Q 0').ok, false);
+  assert.equal(parseAutoEqTxt('Filter 1: ON PK Fc 1000 Hz Gain 12.04 dB Q 1').ok, true);
+
+  const prev = diagnoseSession({ outputLabel: 'AirPods Pro', sampleRate: 48000, outputChannels: 2, micActive: true, micNoiseFloorDb: -60, clockJitterMs: 2 });
+  const curr = diagnoseSession({ outputLabel: 'AirPods Pro', sampleRate: 48000, outputChannels: 1, micActive: true, micNoiseFloorDb: -40, clockJitterMs: 30 });
+  const diffs = diffDiagnosticReports(prev, curr).join(' ');
+  assert.match(diffs, /2 ch → 1 ch/);
+  assert.match(diffs, /Mic level/);
+  assert.match(diffs, /Clock drift/);
+
+  const ancWins = classifyFault(null, { callSide: 'right', modeAnc: 'right', modeOff: 'clean', resetTried: 'yes' });
+  assert.equal(ancWins.category, 'hardware-anc-mic');
+  assert.equal(ancWins.confidence, 'high');
+
+  assert.equal(classifyFault(null, { resetTried: 'fixed' }).title, 'Issue Resolved by Factory Reset');
+  assert.equal(classifyFault(null, { failsSecondDevice: 'no' }).confidence, 'low');
+  const cleanAll = classifyFault(diagnoseSession({ outputLabel: 'AirPods Pro', sampleRate: 48000, outputChannels: 2 }), { callSide: 'clean', bass: 'clean' });
+  assert.equal(cleanAll.category, 'no-fault-detected');
+});
+
+test('local server rejects cross-port localhost CSRF and flushes 413 JSON cleanly', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'soundlint-sec-'));
+  const server = createAppServer({ dataFile: path.join(dir, 'presets.json'), historyFile: path.join(dir, 'history.json') });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const base = `http://127.0.0.1:${port}`;
+  t.after(async () => {
+    await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  const csrf = await fetch(`${base}/api/diagnostics/history`, {
+    method: 'DELETE',
+    headers: { Origin: `http://127.0.0.1:${port === 3000 ? 3001 : 3000}` }
+  });
+  assert.equal(csrf.status, 403);
+  const big = await fetch(`${base}/api/diagnose`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ pad: 'x'.repeat(20 * 1024) })
+  });
+  assert.equal(big.status, 413);
 });

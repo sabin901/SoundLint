@@ -184,7 +184,7 @@
         </div>
 
         <p id="device-note" class="hint" role="status"></p>
-        <div id="diag-changes" class="changes-strip" hidden></div>
+        <div id="diag-changes" class="changes-strip" role="status" hidden></div>
       </div>
 
       <div class="section">
@@ -210,7 +210,7 @@
         <div class="section">
           <div class="section-head">
             <h2><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#listen"/></svg>Test sounds</h2>
-            <span id="test-status" class="muted">Ready</span>
+            <span id="test-status" class="muted" role="status">Ready</span>
           </div>
           <div class="btn-group">
             <button id="btn-test-left" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#left"/></svg>Left</button>
@@ -272,7 +272,7 @@
             <select id="obs-separate-mic"><option value="unknown">Not compared</option><option value="clean">Static cleared</option><option value="noisy">Static remained</option></select>
           </label>
           <label class="field"><span>Bass breakup on music</span>
-            <select id="obs-bass"><option value="unknown">Keep volume comfortable</option><option value="clean">Clear</option><option value="normal">At comfortable volume</option><option value="loud">Previously heard at high volume</option></select>
+            <select id="obs-bass"><option value="unknown">Not checked</option><option value="clean">Clear</option><option value="normal">At comfortable volume</option><option value="loud">Previously heard at high volume</option></select>
           </label>
           <label class="field">
             <span>Noise in recording or heard by caller</span>
@@ -289,7 +289,7 @@
             <select id="obs-reset">
               <option value="unknown">Not tried yet</option>
               <option value="yes">Yes — still happens</option>
-              <option value="no">No — fixed by reset</option>
+              <option value="fixed">Yes — fixed by reset</option>
             </select>
           </label>
           <label class="field">
@@ -394,7 +394,7 @@
       <div class="section">
         <div class="section-head">
           <h1>Music source</h1>
-          <button hidden class="btn btn-primary" id="music-tab" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#listen"/></svg><span id="music-label">Connect music tab</span></button>
+          <button hidden class="btn btn-primary" id="music-tab" aria-pressed="false"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#listen"/></svg><span id="music-label">Connect music tab</span></button>
         </div>
         <p id="music-status" role="status">In desktop Chrome, connect a YouTube tab with Share tab audio enabled. Chrome requests video access too. Video is disabled on connection. Leaving Equalizer disconnects the tab.</p>
         <p class="muted">For local music, load an audio file below. Other apps control their own sound. On iPhone, use Settings → Apps → Music → EQ for Apple Music.</p>
@@ -406,8 +406,8 @@
             <p id="curve-note" class="muted">Estimated response until playback starts.</p>
           </div>
           <div class="btn-group">
-            <span id="viewport-mode-pill" class="pill pill-ok">EQ Active</span>
-            <button id="btn-eq-toggle" class="btn btn-primary btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#power"/></svg><span id="eq-toggle-label">EQ on</span></button>
+            <span id="viewport-mode-pill" class="pill pill-ok">EQ enabled</span>
+            <button id="btn-eq-toggle" class="btn btn-primary btn-sm" type="button" aria-pressed="true"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#power"/></svg><span id="eq-toggle-label">Bypass EQ</span></button>
             <button id="btn-reset-eq" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#reset"/></svg>Reset Flat</button>
             <label class="btn btn-sm file-button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#upload"/></svg>
               Import AutoEq (.txt)
@@ -417,7 +417,7 @@
           </div>
         </div>
 
-        <canvas id="spectrum-canvas"></canvas>
+        <canvas id="spectrum-canvas" role="img" aria-label="10-band equalizer curve and live audio spectrum"></canvas>
 
         <div class="eq-toolbar">
           <label class="field">
@@ -445,7 +445,7 @@
             <div class="btn-group">
               <button id="btn-bal-play" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#play"/></svg>Play alternating tone</button>
               <button id="btn-bal-left" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#left"/></svg>Shift left</button>
-              <button id="btn-bal-center" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#settings"/></svg>Equal</button>
+              <button id="btn-bal-center" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#settings"/></svg>Center</button>
               <button id="btn-bal-right" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#right"/></svg>Shift right</button>
             </div>
           </div>
@@ -456,6 +456,7 @@
         <div class="section">
           <div class="section-head">
             <h2>Audio player</h2>
+            <span id="eq-test-status" class="muted" role="status">Ready</span>
           </div>
           <div class="audio-row">
             <label class="btn btn-sm file-button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#upload"/></svg>
@@ -480,7 +481,7 @@
               <button id="btn-delete-preset" class="btn btn-danger btn-sm" type="button" disabled><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#trash"/></svg>Delete Custom</button>
             </div>
           </form>
-          <p id="eq-status" class="hint">Built-in presets are protected. Save your changes as a custom preset.</p>
+          <p id="eq-status" class="hint" role="status">Built-in presets are protected. Save your changes as a custom preset.</p>
         </div>
       </div>
     </section>
@@ -490,7 +491,7 @@
       <div class="section">
         <div class="section-head">
           <div>
-            <h2><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#chart"/></svg>Session history</h2>
+            <h1><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#chart"/></svg>Session history</h1>
             <p class="muted">Compare the last 50 scored checks. Personal listening ratings download separately.</p>
           </div>
           <div class="btn-group">
@@ -519,7 +520,7 @@
             <label class="field">Device model<input type="text" name="device" required minlength="2" maxlength="80" placeholder="e.g. AirPods Pro"></label>
             <label class="field">Your rating<select name="rating" required><option value="">Choose a rating</option><option value="5">5 · Excellent</option><option value="4">4 · Good</option><option value="3">3 · Fair</option><option value="2">2 · Poor</option><option value="1">1 · Very poor</option></select></label>
             <label class="field">Review<textarea name="body" required minlength="10" maxlength="1000" rows="5" placeholder="How did music, comfort or calls compare with your expectations?"></textarea></label>
-            <button class="btn btn-primary" id="publish-review"><svg class="icon" aria-hidden="true"><use href="/icons.svg#reviews"/></svg>Publish review</button>
+            <button class="btn btn-primary" id="publish-review"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#reviews"/></svg>Publish review</button>
           </form>
           <p role="status" id="review-feedback"></p>
         </div>

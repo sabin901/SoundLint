@@ -115,6 +115,8 @@ export function setupListening(getContext, pauseOtherAudio) {
         fileInput.value = '';
         stop();
         loadClip(file);
+        voice.textContent = '';
+        input = '';
         note.textContent = file.name;
     };
     record.onclick = async () => {
@@ -159,7 +161,7 @@ export function setupListening(getContext, pauseOtherAudio) {
             };
             recorder.start();
             capture = recorder;
-            const label = stream.getAudioTracks()[0].label || 'System microphone';
+            const label = stream.getAudioTracks()[0]?.label || 'System microphone';
             if (input && input !== label) {
                 ratings = {};
                 renderRows();
@@ -187,10 +189,12 @@ export function setupListening(getContext, pauseOtherAudio) {
         link.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
         link.download = 'soundlint-listening.json';
         link.click();
-        URL.revokeObjectURL(link.href);
+        window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     };
     window.addEventListener('pagehide', () => { stop(); clearClip(); });
     renderRows();
+    let userPickedProfile = false;
+    profile.addEventListener('change', () => { userPickedProfile = true; });
     return {
         leave() {
             if (capture || record.disabled)
@@ -200,11 +204,20 @@ export function setupListening(getContext, pauseOtherAudio) {
         route(label, shape) {
             const previous = output;
             output = label;
-            if (!previous && (capture || record.disabled)) {
-                document.getElementById('listen-route').textContent = 'Output · ' + (label || 'System default');
+            document.getElementById('listen-route').textContent = 'Output · ' + (label || 'System default');
+            // Only reset ratings/clips when switching between two different known devices (never on initial label unlock).
+            if (!previous || previous === label) {
+                if (!userPickedProfile && !previous && (shape === 'earbuds' || shape === 'over-ear' || shape === 'speaker')) {
+                    const nextProfile = shape === 'over-ear' ? 'headphones' : shape;
+                    if (profile.value !== nextProfile) {
+                        profile.value = nextProfile;
+                        ratings = {};
+                        renderRows();
+                    }
+                }
                 return;
             }
-            if (shape === 'earbuds' || shape === 'over-ear' || shape === 'speaker') {
+            if (!userPickedProfile && (shape === 'earbuds' || shape === 'over-ear' || shape === 'speaker')) {
                 profile.value = shape === 'over-ear' ? 'headphones' : shape;
             }
             reset();

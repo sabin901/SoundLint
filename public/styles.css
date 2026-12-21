@@ -22,7 +22,8 @@ body,h1,h2,h3,p,ul,ol {margin:0}
 body {min-height:100vh;display:flex;flex-direction:column}
 h1,h2,h3,strong,.brand {font-weight:600}
 h1,.section-title-lg {font-size:29px;letter-spacing:-.045em;line-height:1.2}
-h2 {display:flex;align-items:center;gap:9px;font-size:17px;line-height:1.35;letter-spacing:-.025em}
+h1,h2 {display:flex;align-items:center;gap:9px}
+h2 {font-size:17px;line-height:1.35;letter-spacing:-.025em}
 h3,.eyebrow,.meta-label {font-size:11px;letter-spacing:.085em;text-transform:uppercase;font-weight:600;color:var(--muted)}
 p,.clean-list {color:var(--muted)}
 p {line-height:1.55}
@@ -36,8 +37,8 @@ a {color:var(--accent);text-underline-offset:3px}
 summary {cursor:pointer;font-weight:550;color:var(--accent)}
 details p {margin-top:10px;font-size:13px}
 .icon {display:inline-block;flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
-h2 .icon {color:var(--accent);width:20px;height:20px}
-button,select,input {color:inherit;font:inherit;min-width:0}
+h1 .icon,h2 .icon {color:var(--accent);width:20px;height:20px}
+button,select,input,textarea {color:inherit;font:inherit;min-width:0}
 button,select,input[type=range],.btn {cursor:pointer}
 button {background:none;border:0;padding:0}
 button:disabled {cursor:default;opacity:.5}
@@ -50,7 +51,7 @@ button:disabled {cursor:default;opacity:.5}
 .btn-sm .icon,.btn-ghost .icon {width:16px;height:16px}
 .btn-primary {background:var(--accent);border-color:var(--accent);color:white}
 .btn-primary:hover:not(:disabled) {background:#045448;border-color:#045448}
-.btn-ghost {padding:5px 0;min-height:30px;border:0;color:var(--accent);background:none}
+.btn-ghost {padding:6px 0;min-height:36px;border:0;color:var(--accent);background:none}
 .btn-ghost:hover:not(:disabled) {background:transparent;text-decoration:underline;text-underline-offset:4px}
 .btn-danger {color:var(--issue)}
 .file-button {position:relative;overflow:hidden}
@@ -163,6 +164,9 @@ select {text-overflow:ellipsis}
 audio {width:100%;display:block;height:42px;margin-top:12px}
 .history-card {display:grid;grid-template-columns:52px 1fr auto;gap:16px;padding:16px 0;border-top:1px solid var(--line);align-items:center}
 .history-score {font-size:22px;font-weight:600;text-align:center}
+.history-score.ok {color:var(--accent)}
+.history-score.warn {color:var(--warn)}
+.history-score.issue {color:var(--issue)}
 .history-changes {font-size:12px;color:var(--accent);margin-top:4px}
 .listen-grid {align-items:start}
 .listening-total {grid-area:1/2/3/3;position:sticky;top:115px}
@@ -237,10 +241,16 @@ audio {width:100%;display:block;height:42px;margin-top:12px}
   .criterion label {flex:1;width:auto}
   .trend-stats strong {font-size:14px}
 }
+@media (max-width:600px) {
+  .tabs {display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+  .tab {flex-direction:row;height:44px;font-size:11px}
+  .tab .icon {width:15px;height:15px}
+}
 @media (max-width:400px) {
   .tab {font-size:10px}
   .topbar {padding-inline:10px}
   .section,.dash-hero-content {padding:15px}
+  #dash-device-name,#dash-subtitle {max-width:100%}
   .btn {font-size:12px}
   #btn-dash-connect .icon {display:none}
   .dash-hero .btn {padding:8px}
@@ -260,10 +270,6 @@ audio {width:100%;display:block;height:42px;margin-top:12px}
 .review-columns .section {display:grid;gap:16px}
 .review-columns textarea {font:inherit;color:inherit;border:1px solid #cbd4d1;border-radius:6px;padding:10px;resize:vertical;width:100%}
 #review-list article {padding:16px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#review-list article h3 {font-size:15px;letter-spacing:-.015em;text-transform:none;color:var(--ink)}
 #review-list article p:last-child {margin-top:8px;white-space:pre-wrap}
 #reported-symptom {color:var(--warn)}
-@media (max-width:600px) {
-  .tabs {display:grid;grid-template-columns:repeat(3,1fr);gap:0}
-  .tab {flex-direction:row;height:40px;font-size:11px}
-  .tab .icon {width:15px;height:15px}
-}

@@ -1,6 +1,14 @@
-// SoundLint Web Audio 10-band EQ graph, spectrum viewport, tab capture, and acoustic tests.
+// SoundLint Web Audio 10-band EQ graph, true L/R balance, transparent bypass, viewport, tab capture, and acoustic tests.
 
 import { byId, dbToLinear, formatBalance, formatFreq, setPill, state } from './state.js';
+
+let limiterConnected = true;
+
+function setTestStatus(text: string): void {
+  byId('test-status').textContent = text;
+  const eqStatus = document.getElementById('eq-test-status');
+  if (eqStatus) eqStatus.textContent = text;
+}
 
 // --- Web Audio Engine ---
 export function ensureAudioGraph(): AudioContext {
@@ -9,50 +17,77 @@ export function ensureAudioGraph(): AudioContext {
       window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) throw new Error('Web Audio API is unavailable in this browser.');
     const ctx = new AudioCtx();
-    const preamp = ctx.createGain();
-    const makeFilter = (freq: number, idx: number): BiquadFilterNode => {
-      const f = ctx.createBiquadFilter();
-      f.type = idx === 0 ? 'lowshelf' : idx === state.eqBands.length - 1 ? 'highshelf' : 'peaking';
-      f.frequency.value = freq;
-      f.Q.value = 1.0;
-      f.gain.value = 0;
-      return f;
-    };
-    const filters = state.eqBands.map(makeFilter);
-    // Drawing must never write to live AudioParams or interrupt their gain ramps.
-    state.curveFilters = state.eqBands.map(makeFilter);
+    try {
+      const preamp = ctx.createGain();
+      const makeFilter = (freq: number, idx: number): BiquadFilterNode => {
+        const f = ctx.createBiquadFilter();
+        f.type = idx === 0 ? 'lowshelf' : idx === state.eqBands.length - 1 ? 'highshelf' : 'peaking';
+        f.frequency.value = freq;
+        f.Q.value = 1.0;
+        f.gain.value = 0;
+        return f;
+      };
+      const filters = state.eqBands.map(makeFilter);
+      const curveFilters = state.eqBands.map(makeFilter);
 
-    const panner = ctx.createStereoPanner();
-    const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -1.0;
-    limiter.knee.value = 6.0;
-    limiter.ratio.value = 12.0;
-    limiter.attack.value = 0.003;
-    limiter.release.value = 0.1;
+      // Force speaker-style upmix so mono sources duplicate to L+R before discrete ChannelSplitterNode(2).
+      const stereoBus = ctx.createGain();
+      stereoBus.channelCount = 2;
+      stereoBus.channelCountMode = 'explicit';
+      stereoBus.channelInterpretation = 'speakers';
 
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 2048;
-    analyser.smoothingTimeConstant = 0.78;
+      // True L/R balance (ChannelSplitter -> separate L/R gains -> ChannelMerger).
+      // Unlike StereoPannerNode on stereo input, this attenuates without cross-mixing the opposite ear.
+      const splitter = ctx.createChannelSplitter(2);
+      const balL = ctx.createGain();
+      const balR = ctx.createGain();
+      const merger = ctx.createChannelMerger(2);
 
-    let node: AudioNode = preamp;
-    for (const f of filters) {
-      node.connect(f);
-      node = f;
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -1.0;
+      limiter.knee.value = 6.0;
+      limiter.ratio.value = 12.0;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.1;
+
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0.78;
+
+      let node: AudioNode = preamp;
+      for (const f of filters) {
+        node.connect(f);
+        node = f;
+      }
+      node.connect(stereoBus);
+      stereoBus.connect(splitter);
+      splitter.connect(balL, 0);
+      splitter.connect(balR, 1);
+      balL.connect(merger, 0, 0);
+      balR.connect(merger, 0, 1);
+      merger.connect(limiter);
+      limiter.connect(analyser);
+      analyser.connect(ctx.destination);
+      limiterConnected = true;
+
+      const player = byId<HTMLAudioElement>('audio-player');
+      const mediaSource = ctx.createMediaElementSource(player);
+      mediaSource.connect(preamp);
+
+      state.audioCtx = ctx;
+      state.preampNode = preamp;
+      state.filters = filters;
+      state.curveFilters = curveFilters;
+      state.balanceLeftNode = balL;
+      state.balanceRightNode = balR;
+      state.balanceMergerNode = merger;
+      state.limiterNode = limiter;
+      state.analyserNode = analyser;
+      state.mediaSourceNode = mediaSource;
+    } catch (err) {
+      void ctx.close().catch(() => {});
+      throw err;
     }
-    node.connect(panner);
-    panner.connect(limiter);
-    limiter.connect(analyser);
-    analyser.connect(ctx.destination);
-
-    state.audioCtx = ctx;
-    state.preampNode = preamp;
-    state.filters = filters;
-    state.pannerNode = panner;
-    state.analyserNode = analyser;
-
-    const player = byId<HTMLAudioElement>('audio-player');
-    state.mediaSourceNode = ctx.createMediaElementSource(player);
-    state.mediaSourceNode.connect(preamp);
   }
   if (state.audioCtx.state === 'suspended') {
     void state.audioCtx.resume();
@@ -63,7 +98,15 @@ export function ensureAudioGraph(): AudioContext {
 
 export function applyEqToGraph(): void {
   const active = state.eqEnabled;
-  if (state.audioCtx && state.preampNode && state.pannerNode) {
+  if (
+    state.audioCtx &&
+    state.preampNode &&
+    state.balanceLeftNode &&
+    state.balanceRightNode &&
+    state.balanceMergerNode &&
+    state.limiterNode &&
+    state.analyserNode
+  ) {
     const now = state.audioCtx.currentTime;
     state.preampNode.gain.setTargetAtTime(active ? dbToLinear(state.preampDb) : 1.0, now, 0.02);
     state.filters.forEach((f, idx) => {
@@ -71,9 +114,27 @@ export function applyEqToGraph(): void {
       f.gain.setTargetAtTime(gain, now, 0.02);
       state.curveFilters[idx].gain.value = gain;
     });
-    state.pannerNode.pan.setTargetAtTime(active ? state.balance : 0, now, 0.02);
+    // Keep L/R balance active in both EQ and bypass modes so channel compensation and reference tones match the slider.
+    const leftGain = state.balance > 0 ? Math.max(0, 1 - state.balance) : 1;
+    const rightGain = state.balance < 0 ? Math.max(0, 1 + state.balance) : 1;
+    state.balanceLeftNode.gain.setTargetAtTime(leftGain, now, 0.02);
+    state.balanceRightNode.gain.setTargetAtTime(rightGain, now, 0.02);
+
+    // Truly bypass DynamicsCompressorNode when EQ is disabled (no threshold compression or lookahead delay).
+    if (active && !limiterConnected) {
+      state.balanceMergerNode.disconnect();
+      state.balanceMergerNode.connect(state.limiterNode);
+      state.limiterNode.connect(state.analyserNode);
+      limiterConnected = true;
+    } else if (!active && limiterConnected) {
+      state.balanceMergerNode.disconnect();
+      state.limiterNode.disconnect();
+      state.balanceMergerNode.connect(state.analyserNode);
+      limiterConnected = false;
+    }
   }
   setPill(byId('viewport-mode-pill'), active ? 'EQ enabled' : 'Bypassed', active ? 'ok' : 'warn');
+  byId('btn-eq-toggle').setAttribute('aria-pressed', String(active));
   byId('eq-toggle-label').textContent = active ? 'Bypass EQ' : 'Enable EQ';
   byId('curve-note').textContent = state.audioCtx
     ? 'Live spectrum for the connected tab, player or test audio.'
@@ -113,7 +174,7 @@ export function computeCurveDb(freqs: Float32Array<ArrayBuffer>): Float32Array {
   return out;
 }
 
-export function drawViewport(): void {
+export function drawViewport(showSpectrum = true): void {
   const canvas = byId<HTMLCanvasElement>('spectrum-canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -122,8 +183,8 @@ export function drawViewport(): void {
   if (rect.width === 0 || rect.height === 0) return;
 
   const dpr = window.devicePixelRatio || 1;
-  const w = Math.max(320, Math.round(rect.width));
-  const h = Math.max(180, Math.round(rect.height));
+  const w = Math.max(180, Math.round(rect.width));
+  const h = Math.max(160, Math.round(rect.height));
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
@@ -145,17 +206,18 @@ export function drawViewport(): void {
     padL + ((Math.log10(f) - Math.log10(minF)) / (Math.log10(maxF) - Math.log10(minF))) * plotW;
   const yForDb = (db: number): number => padT + ((14 - Math.max(-14, Math.min(14, db))) / 28) * plotH;
 
+  ctx.lineWidth = 1;
   ctx.font = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   for (const db of [-12, -6, 0, 6, 12]) {
     const y = yForDb(db);
-    ctx.strokeStyle = db === 0 ? '#323846' : '#1b1f27';
+    ctx.strokeStyle = db === 0 ? '#3b4252' : '#1b1f27';
     ctx.beginPath();
     ctx.moveTo(padL, y);
     ctx.lineTo(w - padR, y);
     ctx.stroke();
-    ctx.fillStyle = db === 0 ? '#c7cdd8' : '#6b7280';
+    ctx.fillStyle = db === 0 ? '#d8dee9' : '#9ca3af';
     ctx.fillText(`${db > 0 ? '+' : ''}${db}`, padL - 7, y);
   }
 
@@ -168,11 +230,11 @@ export function drawViewport(): void {
     ctx.moveTo(x, padT);
     ctx.lineTo(x, h - padB);
     ctx.stroke();
-    ctx.fillStyle = '#6b7280';
+    ctx.fillStyle = '#9ca3af';
     ctx.fillText(formatFreq(f), x, h - padB + 6);
   }
 
-  if (state.analyserNode && state.audioCtx && state.audioCtx.state === 'running') {
+  if (showSpectrum && state.analyserNode && state.audioCtx && state.audioCtx.state === 'running') {
     const bins = new Uint8Array(state.analyserNode.frequencyBinCount);
     state.analyserNode.getByteFrequencyData(bins);
     const sr = state.audioCtx.sampleRate;
@@ -213,7 +275,7 @@ export function drawViewport(): void {
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
-  ctx.strokeStyle = state.eqEnabled ? '#6ce0c4' : '#6b7280';
+  ctx.strokeStyle = state.eqEnabled ? '#6ce0c4' : '#9ca3af';
   ctx.lineWidth = 2;
   ctx.stroke();
 
@@ -221,7 +283,7 @@ export function drawViewport(): void {
   ctx.lineTo(w - padR, zeroY);
   ctx.lineTo(padL, zeroY);
   ctx.closePath();
-  ctx.fillStyle = state.eqEnabled ? 'rgba(72, 211, 181, 0.12)' : 'rgba(107, 114, 128, 0.06)';
+  ctx.fillStyle = state.eqEnabled ? 'rgba(72, 211, 181, 0.12)' : 'rgba(156, 163, 175, 0.08)';
   ctx.fill();
 }
 
@@ -230,6 +292,7 @@ export function stopSpectrumLoop(): void {
     cancelAnimationFrame(state.spectrumRaf);
     state.spectrumRaf = null;
   }
+  if (state.activeView === 'customize') drawViewport(false);
 }
 
 export function syncSpectrumLoopState(): void {
@@ -237,7 +300,7 @@ export function syncSpectrumLoopState(): void {
   const shouldAnimate = state.activeView === 'customize' && (state.activeTestStop !== null || !player.paused);
   if (shouldAnimate && state.spectrumRaf === null) {
     const tick = (): void => {
-      drawViewport();
+      drawViewport(true);
       state.spectrumRaf = requestAnimationFrame(tick);
     };
     state.spectrumRaf = requestAnimationFrame(tick);
@@ -246,18 +309,17 @@ export function syncSpectrumLoopState(): void {
   }
 }
 
-// --- Acoustic Tests (full node cleanup) ---
+// --- Acoustic Tests (full node cleanup, fade envelopes, non-overlapping playback) ---
 export function stopAcousticTest(): void {
-  if (state.activeTestStop) {
-    state.activeTestStop();
-    state.activeTestStop = null;
-  }
-  byId('test-status').textContent = 'Ready';
+  const stop = state.activeTestStop;
+  state.activeTestStop = null;
+  if (stop) stop();
+  setTestStatus('Ready');
   syncSpectrumLoopState();
 }
 
 export function startTimedTest(label: string, nodes: AudioNode[], stopSource: () => void, durationMs?: number): void {
-  byId('test-status').textContent = label;
+  setTestStatus(label);
   const timer = durationMs !== undefined ? window.setTimeout(stopAcousticTest, durationMs) : null;
   state.activeTestStop = () => {
     if (timer !== null) window.clearTimeout(timer);
@@ -267,6 +329,19 @@ export function startTimedTest(label: string, nodes: AudioNode[], stopSource: ()
     }
   };
   syncSpectrumLoopState();
+}
+
+function pausePlayerForTest(): void {
+  byId<HTMLAudioElement>('audio-player').pause();
+}
+
+function scheduleFade(gainParam: AudioParam, now: number, level: number, durationSec?: number): void {
+  gainParam.setValueAtTime(0, now);
+  gainParam.linearRampToValueAtTime(level, now + 0.015);
+  if (durationSec !== undefined && durationSec > 0.06) {
+    gainParam.setValueAtTime(level, now + durationSec - 0.025);
+    gainParam.linearRampToValueAtTime(0, now + durationSec);
+  }
 }
 
 export async function connectMusicTab(): Promise<void> {
@@ -299,11 +374,15 @@ export async function connectMusicTab(): Promise<void> {
       note.textContent = 'Choose a Chrome tab and enable Share tab audio.';
       return;
     }
+    if (stream.getTracks().some(t => t.readyState === 'ended')) {
+      release();
+      return;
+    }
     // Chrome requires video to start tab capture. Do not process or store frames.
     video.enabled = false;
     const source = ctx.createMediaStreamSource(stream);
     stopAcousticTest();
-    byId<HTMLAudioElement>('audio-player').pause();
+    pausePlayerForTest();
     source.connect(state.preampNode!);
     startTimedTest('Music tab', [source], release);
     for (const track of stream.getTracks()) track.addEventListener('ended', stopAcousticTest, { once: true });
@@ -320,51 +399,62 @@ export async function connectMusicTab(): Promise<void> {
 
 export function runChannelTone(side: 'left' | 'right'): void {
   stopAcousticTest();
+  pausePlayerForTest();
   const ctx = ensureAudioGraph();
+  const now = ctx.currentTime;
+  const dur = 2.4;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   const pan = ctx.createStereoPanner();
   osc.type = 'sine';
   osc.frequency.value = side === 'left' ? 440 : 523.25;
-  gain.gain.value = 0.14;
+  scheduleFade(gain.gain, now, 0.14, dur);
   pan.pan.value = side === 'left' ? -1 : 1;
   osc.connect(gain);
   gain.connect(pan);
   pan.connect(state.analyserNode!);
-  osc.start();
-  startTimedTest(`Playing ${side.toUpperCase()} channel`, [osc, gain, pan], () => osc.stop(), 2400);
+  osc.start(now);
+  osc.stop(now + dur + 0.02);
+  startTimedTest(`Playing ${side.toUpperCase()} channel`, [osc, gain, pan], () => osc.stop(), dur * 1000 + 60);
 }
 
 export function runPhaseTest(): void {
   stopAcousticTest();
+  pausePlayerForTest();
   const ctx = ensureAudioGraph();
+  const now = ctx.currentTime;
+  const dur = 4.2;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   const merger = ctx.createChannelMerger(2);
   const inv = ctx.createGain();
   osc.type = 'sine';
   osc.frequency.value = 180;
-  gain.gain.value = 0.12;
-  inv.gain.value = 1;
+  scheduleFade(gain.gain, now, 0.12, dur);
+  inv.gain.setValueAtTime(1, now);
+  // Smooth polarity ramp prevents a step click from sounding like static.
+  inv.gain.linearRampToValueAtTime(1, now + 1.98);
+  inv.gain.linearRampToValueAtTime(-1, now + 2.02);
   osc.connect(gain);
   gain.connect(merger, 0, 0);
   gain.connect(inv);
   inv.connect(merger, 0, 1);
   merger.connect(state.analyserNode!);
-  osc.start();
+  osc.start(now);
+  osc.stop(now + dur + 0.02);
 
   const flipTimer = window.setTimeout(() => {
-    inv.gain.value = -1;
-    byId('test-status').textContent = 'Out-of-phase (wide/hollow)';
+    setTestStatus('Out-of-phase (wide/hollow)');
   }, 2000);
   startTimedTest('In-phase (centered)', [osc, gain, inv, merger], () => {
     window.clearTimeout(flipTimer);
     osc.stop();
-  }, 4200);
+  }, dur * 1000 + 60);
 }
 
 export function runSweepTest(): void {
   stopAcousticTest();
+  pausePlayerForTest();
   const ctx = ensureAudioGraph();
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -373,23 +463,28 @@ export function runSweepTest(): void {
   const dur = 8;
   osc.frequency.setValueAtTime(20, now);
   osc.frequency.exponentialRampToValueAtTime(18000, now + dur);
-  gain.gain.setValueAtTime(0.08, now);
+  scheduleFade(gain.gain, now, 0.08, dur);
   osc.connect(gain);
   gain.connect(state.preampNode!);
   osc.start(now);
-  osc.stop(now + dur);
-  startTimedTest('Sweeping 20 Hz → 18 kHz…', [osc, gain], () => osc.stop(), dur * 1000 + 100);
+  osc.stop(now + dur + 0.02);
+  startTimedTest('Sweeping 20 Hz → 18 kHz…', [osc, gain], () => {
+    try { osc.stop(); } catch { /* scheduled stop already elapsed */ }
+  }, dur * 1000 + 100);
 }
 
 export function runPinkNoise(): void {
   stopAcousticTest();
+  pausePlayerForTest();
   const ctx = ensureAudioGraph();
   const bufferSize = ctx.sampleRate * 2;
+  const xfade = Math.min(2048, Math.floor(bufferSize / 16));
+  const totalLen = bufferSize + xfade;
   const buffer = ctx.createBuffer(2, bufferSize, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
-    const out = buffer.getChannelData(ch);
+    const raw = new Float32Array(totalLen);
     let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-    for (let i = 0; i < bufferSize; i++) {
+    for (let i = 0; i < totalLen; i++) {
       const white = Math.random() * 2 - 1;
       b0 = 0.99886 * b0 + white * 0.0555179;
       b1 = 0.99332 * b1 + white * 0.0750759;
@@ -397,43 +492,66 @@ export function runPinkNoise(): void {
       b3 = 0.86650 * b3 + white * 0.3104856;
       b4 = 0.55000 * b4 + white * 0.5329522;
       b5 = -0.7616 * b5 - white * 0.0168980;
-      out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.04;
+      raw[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.04;
       b6 = white * 0.115926;
+    }
+    const out = buffer.getChannelData(ch);
+    out.set(raw.subarray(0, bufferSize));
+    // Equal-power crossfade extra tail into head so wrap from sample bufferSize-1 to 0 is seamless.
+    for (let i = 0; i < xfade; i++) {
+      const theta = (i / xfade) * (Math.PI / 2);
+      out[i] = raw[bufferSize + i] * Math.cos(theta) + raw[i] * Math.sin(theta);
     }
   }
   const src = ctx.createBufferSource();
+  const gain = ctx.createGain();
+  scheduleFade(gain.gain, ctx.currentTime, 1);
   src.buffer = buffer;
   src.loop = true;
-  src.connect(state.preampNode!);
+  src.connect(gain);
+  gain.connect(state.preampNode!);
   src.start();
-  startTimedTest('Pink noise playing', [src], () => src.stop());
+  startTimedTest('Pink noise playing', [src, gain], () => src.stop());
 }
 
 export function runBalanceRefTone(): void {
   stopAcousticTest();
+  pausePlayerForTest();
   const ctx = ensureAudioGraph();
+  const now = ctx.currentTime;
+  const dur = 5.2;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-  const pan = ctx.createStereoPanner();
+  // Route via splitter/gains so Left/Right alternation obeys the true L/R balance control.
+  const leftG = ctx.createGain();
+  const rightG = ctx.createGain();
+  const merger = ctx.createChannelMerger(2);
   osc.type = 'sine';
   osc.frequency.value = 1000;
-  gain.gain.value = 0.1;
-  pan.pan.value = -1;
+  scheduleFade(gain.gain, now, 0.1, dur);
+  leftG.gain.value = 1;
+  rightG.gain.value = 0;
   osc.connect(gain);
-  gain.connect(pan);
-  pan.connect(state.pannerNode!);
-  osc.start();
+  gain.connect(leftG);
+  gain.connect(rightG);
+  leftG.connect(merger, 0, 0);
+  rightG.connect(merger, 0, 1);
+  merger.connect(state.preampNode!);
+  osc.start(now);
+  osc.stop(now + dur + 0.02);
 
   let side: -1 | 1 = -1;
   const flip = window.setInterval(() => {
     side = side === -1 ? 1 : -1;
-    pan.pan.setTargetAtTime(side, ctx.currentTime, 0.01);
+    const t = ctx.currentTime;
+    leftG.gain.setTargetAtTime(side === -1 ? 1 : 0, t, 0.01);
+    rightG.gain.setTargetAtTime(side === 1 ? 1 : 0, t, 0.01);
   }, 650);
 
-  startTimedTest('Alternating L/R 1 kHz reference (follows balance slider)', [osc, gain, pan], () => {
+  startTimedTest('Alternating L/R 1 kHz reference (follows balance slider)', [osc, gain, leftG, rightG, merger], () => {
     window.clearInterval(flip);
     osc.stop();
-  }, 5200);
+  }, dur * 1000 + 80);
 }
 
 export function nudgeBalance(delta: number): void {
@@ -443,4 +561,3 @@ export function nudgeBalance(delta: number): void {
   byId('balance-val').textContent = formatBalance(state.balance);
   applyEqToGraph();
 }
-

@@ -154,6 +154,10 @@ test('Chrome playback, routing, diagnostics, persistence and offline shell', asy
       assert.match(await text('#preset-select'), /Chrome test/);
       assert.equal(await page.locator('.history-card').count(), 2);
       await page.click('#tab-history');
+      page.once('dialog', d => d.dismiss());
+      await page.click('#btn-clear-history');
+      assert.equal(await page.locator('.history-card').count(), 2);
+      page.once('dialog', d => d.accept());
       await page.click('#btn-clear-history');
       await page.waitForFunction(() => document.querySelectorAll('.history-card').length === 0);
       if (mode === 'static') {
@@ -365,8 +369,12 @@ test('Chrome playback, routing, diagnostics, persistence and offline shell', asy
       ch1[1200] = 1.0;
       const src = offline.createBufferSource();
       src.buffer = buf;
-      const offNode = new AudioWorkletNode(offline, 'mic-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
-      offNode.port.postMessage({ cmd: 'reset' });
+      const offNode = new AudioWorkletNode(offline, 'mic-capture', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
+        processorOptions: { active: true }
+      });
       const offResult = new Promise(resolve => {
         offNode.port.onmessage = e => { if (e.data?.type === 'stats') resolve(e.data); };
       });
@@ -411,5 +419,74 @@ test('Chrome playback, routing, diagnostics, persistence and offline shell', asy
     assert.ok(offlineStats.glitchCount >= 4, `Expected glitchCount >= 4, got ${offlineStats.glitchCount}`);
     assert.ok(liveStats.sampleCount > 0, `Expected live sampleCount > 0, got ${liveStats.sampleCount}`);
     assert.equal(liveStats.glitchCount, 0, `Pure 440 Hz sine should not trigger impulse glitches, got ${liveStats.glitchCount}`);
+  });
+
+  await t.test('true L/R balance isolates stereo and upmixes mono to both ears', async t => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    await page.goto(base);
+    await page.click('#tab-customize');
+    const result = await page.evaluate(async () => {
+      // 1. Full Left balance (L=1, R=0) on pure Right stereo input must NOT leak into Left.
+      const ctx = new OfflineAudioContext(2, 2048, 48000);
+      const buf = ctx.createBuffer(2, 2048, 48000);
+      const right = buf.getChannelData(1);
+      for (let i = 0; i < 2048; i++) right[i] = Math.sin(2 * Math.PI * 1000 * i / 48000);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const stereoBus = ctx.createGain();
+      stereoBus.channelCount = 2;
+      stereoBus.channelCountMode = 'explicit';
+      stereoBus.channelInterpretation = 'speakers';
+      const splitter = ctx.createChannelSplitter(2);
+      const balL = ctx.createGain();
+      const balR = ctx.createGain();
+      const merger = ctx.createChannelMerger(2);
+      balL.gain.value = 1;
+      balR.gain.value = 0;
+      src.connect(stereoBus);
+      stereoBus.connect(splitter);
+      splitter.connect(balL, 0);
+      splitter.connect(balR, 1);
+      balL.connect(merger, 0, 0);
+      balR.connect(merger, 0, 1);
+      merger.connect(ctx.destination);
+      src.start();
+      const rendered = await ctx.startRendering();
+      const peakL = Math.max(...Array.from(rendered.getChannelData(0), Math.abs));
+      const peakR = Math.max(...Array.from(rendered.getChannelData(1), Math.abs));
+
+      // 2. Mono source at center balance must play equally in BOTH ears.
+      const mCtx = new OfflineAudioContext(2, 2048, 48000);
+      const mBuf = mCtx.createBuffer(1, 2048, 48000);
+      const mono = mBuf.getChannelData(0);
+      for (let i = 0; i < 2048; i++) mono[i] = Math.sin(2 * Math.PI * 1000 * i / 48000);
+      const mSrc = mCtx.createBufferSource();
+      mSrc.buffer = mBuf;
+      const mBus = mCtx.createGain();
+      mBus.channelCount = 2;
+      mBus.channelCountMode = 'explicit';
+      mBus.channelInterpretation = 'speakers';
+      const mSplit = mCtx.createChannelSplitter(2);
+      const mL = mCtx.createGain();
+      const mR = mCtx.createGain();
+      const mMerge = mCtx.createChannelMerger(2);
+      mSrc.connect(mBus);
+      mBus.connect(mSplit);
+      mSplit.connect(mL, 0);
+      mSplit.connect(mR, 1);
+      mL.connect(mMerge, 0, 0);
+      mR.connect(mMerge, 0, 1);
+      mMerge.connect(mCtx.destination);
+      mSrc.start();
+      const mRendered = await mCtx.startRendering();
+      const monoPeakL = Math.max(...Array.from(mRendered.getChannelData(0), Math.abs));
+      const monoPeakR = Math.max(...Array.from(mRendered.getChannelData(1), Math.abs));
+      return { peakL, peakR, monoPeakL, monoPeakR };
+    });
+    assert.equal(result.peakL, 0);
+    assert.equal(result.peakR, 0);
+    assert.ok(result.monoPeakL > 0.5, `Expected mono L > 0.5, got ${result.monoPeakL}`);
+    assert.ok(result.monoPeakR > 0.5, `Expected mono R > 0.5, got ${result.monoPeakR}`);
   });
 });

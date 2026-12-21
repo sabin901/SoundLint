@@ -24,7 +24,9 @@ export function renderDashboard(report) {
     const deductions = byId('deductions');
     deductions.replaceChildren();
     if (report.score === null) {
-        deductions.textContent = 'Waiting for a named output and playback measurements.';
+        const li = document.createElement('li');
+        li.textContent = 'Waiting for a named output and playback measurements.';
+        deductions.append(li);
     }
     else {
         for (const item of report.scoreBreakdown) {
@@ -32,8 +34,10 @@ export function renderDashboard(report) {
             li.textContent = item.delta + ' · ' + item.reason;
             deductions.append(li);
         }
+        const rawTotal = 100 + report.scoreBreakdown.reduce((sum, item) => sum + item.delta, 0);
         const total = document.createElement('li');
-        total.textContent = '100' + report.scoreBreakdown.map(item => ' − ' + Math.abs(item.delta)).join('') + ' = ' + report.score + ' points';
+        const suffix = rawTotal < 0 ? ` (clamped at 0 from ${rawTotal})` : '';
+        total.textContent = '100' + report.scoreBreakdown.map(item => ' − ' + Math.abs(item.delta)).join('') + ' = ' + report.score + ' points' + suffix;
         deductions.append(total);
     }
     // Health ring (circumference 2 * pi * 50 ≈ 314.16)
@@ -262,9 +266,13 @@ export function renderHistory() {
     const items = filterSelect.value === 'all'
         ? state.history
         : state.history.filter((h) => (h.outputLabel || h.profileName) === filterSelect.value);
-    const current = state.history.filter(h => h.deviceKey === state.lastReport?.deviceKey && h.ruleVersion === RULE_VERSION && h.metrics?.formatSource === state.lastReport?.metrics.formatSource);
-    const headCount = current[0]?.coverage.measuredCount;
-    renderSparkline(headCount === undefined ? [] : current.filter(h => h.coverage.measuredCount === headCount));
+    const activeRule = state.lastReport?.ruleVersion ?? RULE_VERSION;
+    const current = state.history.filter(h => h.deviceKey === state.lastReport?.deviceKey &&
+        h.ruleVersion === activeRule &&
+        h.metrics?.formatSource === state.lastReport?.metrics.formatSource);
+    const headCount = current[0]?.coverage?.measuredCount;
+    renderSparkline(headCount === undefined ? [] : current.filter(h => h.coverage?.measuredCount === headCount));
+    byId('btn-clear-history').disabled = state.history.length === 0;
     const listEl = byId('history-list');
     listEl.innerHTML = '';
     if (items.length === 0) {
@@ -286,7 +294,7 @@ export function renderHistory() {
         title.textContent = h.outputLabel || h.profileName;
         const meta = document.createElement('p');
         const sr = h.metrics?.sampleRate ? `${h.metrics.sampleRate} Hz` : 'SR —';
-        meta.textContent = `${new Date(h.timestamp).toLocaleString()} · ${h.metrics?.formatSource ?? "Browser"} · ${sr} · ${h.coverage.measuredCount}/${h.coverage.totalMeasurable} probes${h.ruleVersion === RULE_VERSION ? '' : ' · Earlier scoring rules'}`;
+        meta.textContent = `${new Date(h.timestamp).toLocaleString()} · ${h.metrics?.formatSource ?? "Browser"} · ${sr} · ${h.coverage?.measuredCount ?? 0}/${h.coverage?.totalMeasurable ?? 7} probes${h.ruleVersion === activeRule ? '' : ' · Earlier scoring rules'}`;
         main.append(title, meta);
         if (h.changes && h.changes.length > 0) {
             const ch = document.createElement('div');
@@ -359,7 +367,8 @@ export function renderConnectCapabilities() {
     const container = byId('connect-capabilities');
     container.innerHTML = '';
     const hasMedia = Boolean(navigator.mediaDevices?.enumerateDevices);
-    const hasSink = typeof window.AudioContext?.prototype?.setSinkId === 'function';
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const hasSink = typeof AudioCtx?.prototype?.setSinkId === 'function';
     const hasBle = Boolean(navigator.bluetooth);
     const items = [
         {

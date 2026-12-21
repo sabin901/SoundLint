@@ -306,7 +306,7 @@ export function matchDeviceProfile(label = '') {
       ? 'speaker'
       : /wf-|earbuds|buds|airpods(?!\s*max)|nothing\s*ear|liberty\s*\d/i.test(safeLabel)
         ? 'earbuds'
-        : /wh-|airpods\s*max|quietcomfort.*headphones|headphones|beats.*(solo|studio)|momentum|accentum|ath-/i.test(safeLabel)
+        : /wh-|airpods\s*max|quietcomfort.*headphones|headphones|beats.*(solo|studio)|momentum|accentum|ath-|major\s*(?:iii|iv|v|3|4|5)\b|(?:tune|live)\s*(?:5\d\d|6\d\d|7\d\d)(?:nc|bt)?\b|evolve\s*2?\b|space\s*(?:q\d+|one)\b/i.test(safeLabel)
           ? 'over-ear'
           : matched.formFactor || 'generic';
   return {
@@ -402,7 +402,7 @@ export function diagnoseSession(input = {}, { now = new Date() } = {}) {
   const browserChannels = boundedNumber(safe.outputChannels, 1, 32);
   const osRate = boundedNumber(safe.macOutput?.rate, 8000, 384000);
   const osChannels = boundedNumber(safe.macOutput?.channels, 1, 32);
-  const native = Boolean(browserRate && browserChannels && osRate && Number.isInteger(osChannels));
+  const native = Boolean(browserRate && browserChannels && Number.isInteger(osRate) && Number.isInteger(osChannels));
   const sampleRate = native ? osRate : browserRate;
   const outputChannels = native ? osChannels : browserChannels;
   const source = native ? 'macOS default' : 'Browser';
@@ -415,7 +415,8 @@ export function diagnoseSession(input = {}, { now = new Date() } = {}) {
   const micNoiseFloorDb = micActive && level !== null && level > -100 ? level : null;
   const micDcOffset = boundedNumber(safe.micDcOffset, 0, 1);
   const micHumDb = boundedNumber(safe.micHumDb, -120, 20);
-  const micClipCount = boundedNumber(safe.micClipCount, 0, 100000);
+  const rawClip = boundedNumber(safe.micClipCount, 0, 100000);
+  const micClipCount = rawClip !== null && Number.isInteger(rawClip) ? rawClip : null;
   const micWhistleDb = boundedNumber(safe.micWhistleDb, 0, 100);
   const micWhistleHz = boundedNumber(safe.micWhistleHz, 20, 24000);
   const rawGlitch = boundedNumber(safe.micGlitchCount, 0, 100000);
@@ -445,9 +446,8 @@ export function diagnoseSession(input = {}, { now = new Date() } = {}) {
       id: 'device-detection',
       title: 'Output identification',
       status: 'warn',
-      summary: 'Output name unavailable. Use “Test microphone” to request permission to see device names.'
+      summary: 'Output name unavailable. Use “Allow mic and show names” to reveal device names.'
     });
-    deduct('device-detection', 10, 'Device label hidden or not detected');
   } else {
     measuredCount++;
     checks.push({
@@ -533,7 +533,11 @@ export function diagnoseSession(input = {}, { now = new Date() } = {}) {
       : 'The browser reports different input and output groups.',
     measured: { inputLabel, inputSampleRate, inputChannels }
   });
-  if (hfpRisk && !(native && (sampleRate < 44100 || outputChannels === 1))) deduct('hfp-mic-trap', 20, 'Possible headset call-mode switch during mic use');
+  if (hfpRisk && sampleRate !== null && outputChannels !== null && sampleRate >= 44100 && outputChannels > 1) {
+    deduct('hfp-mic-trap', 20, 'Possible headset call-mode switch during mic use');
+  } else if (hfpRisk && (sampleRate === null || outputChannels === null)) {
+    deduct('hfp-mic-trap', 20, 'Possible headset call-mode switch during mic use');
+  }
 
   // 5. Buffer & Bluetooth pipeline latency
   if (baseLatencyMs !== null || outputLatencyMs !== null) {
@@ -709,7 +713,9 @@ export function parseAutoEqTxt(text = '') {
     if (!match) return { ok: false, error: 'Unsupported or malformed AutoEq line. Use numbered parametric filters.' };
     const fc = Number(match[1]);
     const gain = Number(match[2]);
-    if (!Number.isFinite(fc) || fc <= 0 || !Number.isFinite(gain)) return { ok: false, error: 'Invalid frequency or gain.' };
+    const qMatch = line.match(/\bQ\s+(\d+(?:\.\d+)?)$/i);
+    if (qMatch && !(Number(qMatch[1]) > 0)) return { ok: false, error: 'Filter Q must be greater than 0.' };
+    if (!Number.isFinite(fc) || fc < 10 || fc > 24000 || !Number.isFinite(gain)) return { ok: false, error: 'Invalid frequency (10–24000 Hz) or gain.' };
     let bestIdx = 0;
     let bestDist = Infinity;
     for (let i = 0; i < EQ_BANDS.length; i++) {
@@ -723,7 +729,7 @@ export function parseAutoEqTxt(text = '') {
     count++;
   }
 
-  if (gainsDb.some(gain => Math.abs(gain) > 12)) {
+  if (gainsDb.some(gain => Math.abs(round(gain, 1)) > 12)) {
     return { ok: false, error: 'Combined gain exceeds the ±12 dB band range.' };
   }
   if (count === 0) {
@@ -752,10 +758,25 @@ export function diffDiagnosticReports(prev, curr) {
     const dir = cm.sampleRate < pm.sampleRate ? 'dropped' : 'increased';
     changes.push(`Sample rate ${dir}: ${pm.sampleRate} Hz → ${cm.sampleRate} Hz`);
   }
+  if (typeof pm.outputChannels === 'number' && typeof cm.outputChannels === 'number' && pm.outputChannels !== cm.outputChannels) {
+    changes.push(`Output channels: ${pm.outputChannels} ch → ${cm.outputChannels} ch`);
+  }
   if (typeof pm.outputLatencyMs === 'number' && typeof cm.outputLatencyMs === 'number') {
     const delta = round(cm.outputLatencyMs - pm.outputLatencyMs, 1);
     if (Math.abs(delta) >= 25) {
       changes.push(`Output latency ${delta > 0 ? `+${delta}` : delta} ms (${pm.outputLatencyMs} → ${cm.outputLatencyMs} ms)`);
+    }
+  }
+  if (typeof pm.micNoiseFloorDb === 'number' && typeof cm.micNoiseFloorDb === 'number') {
+    const delta = round(cm.micNoiseFloorDb - pm.micNoiseFloorDb, 1);
+    if (Math.abs(delta) >= 10) {
+      changes.push(`Mic level ${delta > 0 ? `+${delta}` : delta} dB (${pm.micNoiseFloorDb} → ${cm.micNoiseFloorDb} dBFS)`);
+    }
+  }
+  if (typeof pm.clockJitterMs === 'number' && typeof cm.clockJitterMs === 'number') {
+    const delta = round(cm.clockJitterMs - pm.clockJitterMs, 1);
+    if (Math.abs(delta) >= 15) {
+      changes.push(`Clock drift ${delta > 0 ? `+${delta}` : delta} ms (${pm.clockJitterMs} → ${cm.clockJitterMs} ms)`);
     }
   }
   if (typeof pm.bleBatteryPct === 'number' && typeof cm.bleBatteryPct === 'number' && pm.bleBatteryPct !== cm.bleBatteryPct) {
@@ -773,6 +794,7 @@ export function diffDiagnosticReports(prev, curr) {
 
 const VALID_SIDE = new Set(['unknown', 'clean', 'left', 'right', 'both']);
 const VALID_BOOL_TRI = new Set(['unknown', 'yes', 'no']);
+const VALID_RESET = new Set(['unknown', 'yes', 'fixed']);
 
 // Deterministic differential classifier separating software/routing vs likely acoustic/hardware faults.
 // Never claims certainty when observations are missing; always traces back to evidence.
@@ -785,7 +807,7 @@ export function classifyFault(report = null, observations = {}) {
   const modeOff = pickSide(obs.modeOff);
   const modeAnc = pickSide(obs.modeAnc);
   const micSide = pickSide(obs.micSide);
-  const resetTried = pickTri(obs.resetTried);
+  const resetTried = typeof obs.resetTried === 'string' && VALID_RESET.has(obs.resetTried) ? obs.resetTried : 'unknown';
   const failsSecondDevice = pickTri(obs.failsSecondDevice);
 
   const checks = Array.isArray(report?.checks) ? report.checks : [];
@@ -812,26 +834,16 @@ export function classifyFault(report = null, observations = {}) {
   const callSide = pickSide(obs.callSide);
   const hearsStatic = ['left', 'right', 'both'].includes(callSide);
   const bass = ['loud', 'normal'].includes(obs.bass);
-  if (hearsStatic || bass) {
-    const isolated = hearsStatic && obs.separateMic === 'clean';
+
+  if (resetTried === 'fixed' && !anyHardwareObs && !hearsStatic && !bass && !hasMicAnomaly && softwareFlags.length === 0) {
     return {
-      ruleVersion: RULE_VERSION, category: 'listening-symptom',
-      confidence: isolated ? 'medium' : 'low',
-      title: hearsStatic ? 'Playback static during microphone use' : 'Bass breakup reported',
-      summary: isolated ? 'Switching inputs cleared the static. Use a separate microphone for calls. The affected component is unknown.'
-        : 'Listening symptoms can occur even with a high route score. These observations cannot identify a failed part.',
-      evidence: [
-        hearsStatic && `Static heard in playback (${callSide}) with the headset microphone active.`,
-        isolated && 'Playback cleared with a separate microphone.',
-        hearsStatic && obs.separateMic === 'noisy' && 'Static persisted with a separate microphone.',
-        bass && `Bass breaks up at ${obs.bass === 'loud' ? 'high' : 'comfortable'} volume.`,
-        micFault && `Recorded microphone noise also reported (${micSide}).`
-      ].filter(Boolean),
-      nextSteps: [
-        hearsStatic && 'Keep the output fixed. Compare the headset and computer microphones, then compare noise control modes.',
-        bass && 'Keep volume comfortable. Bypass EQ and compare two tracks. Avoid repeating loud playback.',
-        'Repeat on another device. If the symptom persists at comfortable levels, ask for a service check.'
-      ].filter(Boolean)
+      ruleVersion: RULE_VERSION,
+      category: 'no-fault-detected',
+      confidence: 'medium',
+      title: 'Issue Resolved by Factory Reset',
+      summary: 'A reset cleared the symptom, which points to a previous firmware or pairing state issue rather than persistent hardware damage.',
+      evidence: ['Factory reset cleared the reported symptom.'],
+      nextSteps: ['Monitor over the next few days and re-test if the symptom returns.']
     };
   }
 
@@ -853,28 +865,70 @@ export function classifyFault(report = null, observations = {}) {
       summary: `Because noise appears in Transparency / Noise Cancellation on ${sideText(modeAnc)}${modeOff === 'clean' ? ' and stops when Off' : ''}, the noise control microphone path is worth testing. This does not identify a failed component.`,
       evidence,
       nextSteps: [
-        'Gently dry-brush the black outer and inner mic meshes (no liquids, pins, or compressed air).',
+        'Gently dry-brush the outer and inner mic meshes (no liquids, pins, or compressed air).',
         resetTried === 'yes' ? 'Keep Noise Control set to Off to avoid triggering the noisy mic loop.' : 'Try a factory reset once to rule out a firmware glitch.',
-        'If unchanged, book a hardware service diagnostic (warranty / AppleCare+ / authorized repair).'
+        'If unchanged, book a hardware service diagnostic (warranty / authorized repair).'
       ]
     };
   }
 
-  // 2. Consistent driver / speaker fault even with Noise Control Off
-  if (offFault || (speakerFault && !ancFault)) {
-    const side = offFault ? modeOff : speaker;
+  // 2. Consistent driver / speaker fault when Noise Control = Off still produces static
+  if (offFault) {
     const high = failsSecondDevice === 'yes' && resetTried === 'yes';
     return {
       ruleVersion: RULE_VERSION,
       category: 'hardware-driver',
-      confidence: high ? 'high' : failsSecondDevice === 'yes' || offFault ? 'medium' : 'low',
-      title: `Likely Acoustic / Driver Fault (${sideText(side)})`,
-      summary: offFault
-        ? `Static persists on ${sideText(side)} with noise control off. Check for an obstruction or a speaker issue.`
-        : `The listening test flagged ${sideText(side)}. Repeat with noise control off and EQ bypassed to isolate the cause.`,
+      confidence: high ? 'high' : 'medium',
+      title: `Likely Acoustic / Driver Fault (${sideText(modeOff)})`,
+      summary: `Static persists on ${sideText(modeOff)} with noise control off. Check for an obstruction or a speaker issue.`,
       evidence: [
-        offFault ? `Static persists with Noise Control = Off (${sideText(modeOff)}).` : null,
+        `Static persists with Noise Control = Off (${sideText(modeOff)}).`,
         speakerFault ? `Tone/sweep test flagged ${sideText(speaker)}.` : null,
+        resetTried === 'yes' ? 'Factory reset did not resolve it.' : null,
+        failsSecondDevice === 'yes' ? 'Reproduces on a second device.' : null
+      ].filter(Boolean),
+      nextSteps: [
+        'Clean the speaker grille gently with a dry soft brush.',
+        failsSecondDevice === 'unknown' ? 'Repeat the Left/Right check on a second device (phone vs computer).' : 'Compare repair cost vs replacement.',
+        'Use Print / PDF to bring this receipt to a service check.'
+      ]
+    };
+  }
+
+  // 3. Call-mode static that explicitly cleared when switching to a separate microphone
+  if (hearsStatic && obs.separateMic === 'clean') {
+    return {
+      ruleVersion: RULE_VERSION,
+      category: 'listening-symptom',
+      confidence: 'medium',
+      title: 'Playback static during microphone use',
+      summary: 'Switching inputs cleared the static. Use a separate microphone for calls. The affected component is unknown.',
+      evidence: [
+        `Static heard in playback (${sideText(callSide)}) with the headset microphone active.`,
+        'Playback cleared with a separate microphone.',
+        speakerFault ? `Tone/sweep test also flagged ${sideText(speaker)}.` : null,
+        bass ? `Bass breaks up at ${obs.bass === 'loud' ? 'high' : 'comfortable'} volume.` : null,
+        micFault ? `Recorded microphone noise also reported (${sideText(micSide)}).` : null
+      ].filter(Boolean),
+      nextSteps: [
+        'Keep the output fixed. Compare the headset and computer microphones, then compare noise control modes.',
+        bass ? 'Keep volume comfortable. Bypass EQ and compare two tracks. Avoid repeating loud playback.' : null,
+        'Repeat on another device. If the symptom persists at comfortable levels, ask for a service check.'
+      ].filter(Boolean)
+    };
+  }
+
+  // 4. Generic speaker tone/sweep flag without Noise Control = Off confirmation
+  if (speakerFault && !ancFault) {
+    const high = failsSecondDevice === 'yes' && resetTried === 'yes';
+    return {
+      ruleVersion: RULE_VERSION,
+      category: 'hardware-driver',
+      confidence: high ? 'high' : failsSecondDevice === 'yes' ? 'medium' : 'low',
+      title: `Likely Acoustic / Driver Fault (${sideText(speaker)})`,
+      summary: `The listening test flagged ${sideText(speaker)}. Repeat with noise control off and EQ bypassed to isolate the cause.`,
+      evidence: [
+        `Tone/sweep test flagged ${sideText(speaker)}.`,
         resetTried === 'yes' ? 'Factory reset did not resolve it.' : null,
         failsSecondDevice === 'yes' ? 'Reproduces on a second device.' : null
       ].filter(Boolean),
@@ -902,21 +956,45 @@ export function classifyFault(report = null, observations = {}) {
         failsSecondDevice === 'yes' ? 'Reproduces on a second host device.' : null
       ].filter(Boolean),
       nextSteps: [
-        micSide === 'right' ? 'Set phone Microphone to Always Left as an immediate workaround.' : micSide === 'left' ? 'Set phone Microphone to Always Right as an immediate workaround.' : 'Use a separate built-in or USB mic for calls.',
+        speakerOutput ? 'Use a separate built-in or USB mic for calls.' : micSide === 'right' ? 'If your device allows choosing a mic side, set Microphone to Always Left as an immediate workaround.' : micSide === 'left' ? 'If your device allows choosing a mic side, set Microphone to Always Right as an immediate workaround.' : 'Use a separate built-in or USB mic for calls.',
         'Gently dry-brush the affected microphone mesh.',
         'If the issue persists, ask the manufacturer to test the microphone before replacing hardware.'
       ]
     };
   }
 
-  // 4. Software / routing / host issue
+  // 6. Listening symptoms during calls or loud bass (when no stronger hardware or isolated mic observation matched)
+  if (hearsStatic || bass) {
+    return {
+      ruleVersion: RULE_VERSION,
+      category: 'listening-symptom',
+      confidence: 'low',
+      title: hearsStatic ? 'Playback static during microphone use' : 'Bass breakup reported',
+      summary: 'Listening symptoms can occur even with a high route score. These observations cannot identify a failed part.',
+      evidence: [
+        hearsStatic && `Static heard in playback (${sideText(callSide)}) with the headset microphone active.`,
+        hearsStatic && obs.separateMic === 'noisy' && 'Static persisted with a separate microphone.',
+        bass && `Bass breaks up at ${obs.bass === 'loud' ? 'high' : 'comfortable'} volume.`
+      ].filter(Boolean),
+      nextSteps: [
+        hearsStatic && 'Keep the output fixed. Compare the headset and computer microphones, then compare noise control modes.',
+        bass && 'Keep volume comfortable. Bypass EQ and compare two tracks. Avoid repeating loud playback.',
+        'Repeat on another device. If the symptom persists at comfortable levels, ask for a service check.'
+      ].filter(Boolean)
+    };
+  }
+
+  // 7. Software / routing / host issue
   if (!anyHardwareObs && (softwareFlags.length > 0 || failsSecondDevice === 'no')) {
+    const hostConfirmed = softwareFlags.length > 0 && failsSecondDevice === 'no';
     return {
       ruleVersion: RULE_VERSION,
       category: 'software-routing',
-      confidence: failsSecondDevice === 'no' ? 'high' : 'medium',
-      title: 'Likely Software or Bluetooth Routing Issue',
-      summary: 'Observed warnings point to host audio routing, call-mode switching, or scheduling delays rather than proven earbud hardware damage.',
+      confidence: hostConfirmed ? 'high' : softwareFlags.length > 0 ? 'medium' : 'low',
+      title: softwareFlags.length > 0 ? 'Likely Software or Bluetooth Routing Issue' : 'Possible Host-Specific Routing Issue',
+      summary: softwareFlags.length > 0
+        ? 'Observed warnings point to host audio routing, call-mode switching, or scheduling delays rather than proven earbud hardware damage.'
+        : 'No browser warnings were detected, so because the symptom only happens on this device, host settings or pairing state are worth checking first.',
       evidence: [
         ...softwareFlags,
         failsSecondDevice === 'no' ? 'Issue does not reproduce on a second device.' : null
@@ -929,9 +1007,9 @@ export function classifyFault(report = null, observations = {}) {
     };
   }
 
-  // 5. All tested paths clean vs insufficient evidence
-  const anyClean = speaker === 'clean' || modeOff === 'clean' || modeAnc === 'clean' || micSide === 'clean';
-  if (anyClean && !anyHardwareObs && !hasMicAnomaly && !report?.warnCount && softwareFlags.length === 0 && resetTried !== 'yes' && failsSecondDevice !== 'yes') {
+  // 8. All tested paths clean vs insufficient evidence
+  const anyClean = speaker === 'clean' || modeOff === 'clean' || modeAnc === 'clean' || micSide === 'clean' || obs.callSide === 'clean' || obs.bass === 'clean';
+  if (anyClean && !anyHardwareObs && !hasMicAnomaly && !report?.issueCount && !report?.warnCount && softwareFlags.length === 0 && resetTried !== 'yes' && failsSecondDevice !== 'yes') {
     return {
       ruleVersion: RULE_VERSION,
       category: 'no-fault-detected',
@@ -942,7 +1020,9 @@ export function classifyFault(report = null, observations = {}) {
         speaker === 'clean' ? 'Left/Right speaker test clean.' : null,
         modeOff === 'clean' ? 'Noise Control = Off clean.' : null,
         modeAnc === 'clean' ? 'Transparency / ANC clean.' : null,
-        micSide === 'clean' ? 'Microphone test clean.' : null
+        micSide === 'clean' ? 'Microphone test clean.' : null,
+        obs.callSide === 'clean' ? 'No playback static during headset mic use.' : null,
+        obs.bass === 'clean' ? 'Bass playback clear.' : null
       ].filter(Boolean),
       nextSteps: ['Complete any remaining steps above if an intermittent issue still occurs.']
     };

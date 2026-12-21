@@ -72,7 +72,10 @@ function isAllowedOrigin(req) {
   if (!origin) return true; // Same-origin non-CORS or CLI test client
   try {
     const parsed = new URL(origin);
-    return ALLOWED_HOSTS.has(parsed.hostname.toLowerCase());
+    if (!ALLOWED_HOSTS.has(parsed.hostname.toLowerCase())) return false;
+    // Match scheme and exact Host (port included) so another local port cannot call mutating APIs.
+    const hostHeader = typeof req.headers.host === 'string' ? req.headers.host.trim().toLowerCase() : '';
+    return parsed.protocol === 'http:' && parsed.host.toLowerCase() === hostHeader;
   } catch {
     return false;
   }
@@ -81,15 +84,20 @@ function isAllowedOrigin(req) {
 async function readJsonBody(req, maxBytes = 16 * 1024) {
   const chunks = [];
   let total = 0;
+  let tooLarge = false;
   for await (const chunk of req) {
+    if (tooLarge) continue;
     total += chunk.length;
     if (total > maxBytes) {
-      req.destroy();
-      const err = new Error('Request body too large.');
-      err.status = 413;
-      throw err;
+      tooLarge = true;
+      continue;
     }
     chunks.push(chunk);
+  }
+  if (tooLarge) {
+    const err = new Error('Request body too large.');
+    err.status = 413;
+    throw err;
   }
   const text = Buffer.concat(chunks).toString('utf8');
   if (!text.trim()) return {};
@@ -110,8 +118,10 @@ async function loadJsonArray(filePath) {
   } catch (err) {
     if (err.code === 'ENOENT') return [];
     if (err instanceof SyntaxError) {
-      console.error(`Corrupt JSON in ${filePath}, returning empty array.`);
-      return [];
+      const backup = `${filePath}.corrupt-${Date.now()}`;
+      await fs.copyFile(filePath, backup).catch(() => {});
+      console.error(`Corrupt JSON in ${filePath}; backed up to ${backup}.`);
+      throw Object.assign(new Error('Stored data file is unreadable. Backup created; refusing to overwrite.'), { status: 500 });
     }
     throw err;
   }
@@ -121,8 +131,13 @@ async function writeJsonAtomic(filePath, value) {
   const dir = path.dirname(filePath);
   await fs.mkdir(dir, { recursive: true });
   const tmpFile = `${filePath}.${process.pid}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tmpFile, JSON.stringify(value, null, 2), 'utf8');
-  await fs.rename(tmpFile, filePath);
+  try {
+    await fs.writeFile(tmpFile, JSON.stringify(value, null, 2), 'utf8');
+    await fs.rename(tmpFile, filePath);
+  } catch (err) {
+    await fs.unlink(tmpFile).catch(() => {});
+    throw err;
+  }
 }
 
 function createSerialQueue() {
@@ -183,7 +198,14 @@ export function createAppServer({
 
       // --- API routes ---
       if (pathname === '/api/reviews' && req.method === 'GET') {
-        return sendJson(res, 200, await loadJsonArray(reviewFile));
+        const rows = await loadJsonArray(reviewFile);
+        const valid = rows.filter(row =>
+          row && typeof row === 'object' && !Array.isArray(row) &&
+          typeof row.guest === 'string' && typeof row.device === 'string' &&
+          typeof row.body === 'string' && typeof row.created === 'string' &&
+          Number.isInteger(row.rating) && row.rating >= 1 && row.rating <= 5
+        );
+        return sendJson(res, 200, valid);
       }
       if (pathname === '/api/reviews' && req.method === 'POST') {
         const review = makeReview(await readJsonBody(req));
@@ -276,7 +298,11 @@ export function createAppServer({
         if (report.score === null) return sendJson(res, 200, { ...report, changesSinceLastRun: [] });
         const diff = await historyQueue(async () => {
           const history = await loadJsonArray(historyFile);
-          const prevSame = history.find((h) => h.deviceKey === report.deviceKey && h.ruleVersion === report.ruleVersion) || null;
+          const prevSame = history.find((h) =>
+            h.deviceKey === report.deviceKey &&
+            h.ruleVersion === report.ruleVersion &&
+            h.metrics?.formatSource === report.metrics.formatSource
+          ) || null;
           const changes = diffDiagnosticReports(prevSame, report);
           const snapshot = {
             id: `diag-${crypto.randomUUID().slice(0, 8)}`,
@@ -350,7 +376,9 @@ export function createAppServer({
       const ext = path.extname(realTarget).toLowerCase();
       res.writeHead(200, {
         ...SECURITY_HEADERS,
-        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream'
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Content-Length': content.length,
+        'Cache-Control': 'no-cache'
       });
       if (req.method === 'HEAD') {
         res.end();

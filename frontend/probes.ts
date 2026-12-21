@@ -23,18 +23,21 @@ interface WorkletStats {
   glitchCount: number;
 }
 
-const loadedWorklets = new WeakSet<AudioContext>();
+const workletLoads = new WeakMap<AudioContext, Promise<boolean>>();
 
-async function ensureMicWorklet(ctx: AudioContext): Promise<boolean> {
-  if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') return false;
-  if (loadedWorklets.has(ctx)) return true;
-  try {
-    await ctx.audioWorklet.addModule('/mic-processor.js');
-    loadedWorklets.add(ctx);
-    return true;
-  } catch {
-    return false;
-  }
+function ensureMicWorklet(ctx: AudioContext): Promise<boolean> {
+  if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') return Promise.resolve(false);
+  const existing = workletLoads.get(ctx);
+  if (existing) return existing;
+  const load = ctx.audioWorklet.addModule('/mic-processor.js').then(
+    () => true,
+    () => {
+      workletLoads.delete(ctx);
+      return false;
+    }
+  );
+  workletLoads.set(ctx, load);
+  return load;
 }
 
 function flushWorklet(node: AudioWorkletNode): Promise<WorkletStats | null> {
@@ -63,16 +66,19 @@ function flushWorklet(node: AudioWorkletNode): Promise<WorkletStats | null> {
 // --- Live Mic Circuit Probe: BT warmup + AudioWorklet zero-drop stats + FFT hum & whistle ---
 export async function measureMicArtifacts(stream: MediaStream): Promise<MicProbeResult> {
   const ctx = ensureAudioGraph();
-  const src = ctx.createMediaStreamSource(stream);
-  const analyser = ctx.createAnalyser();
-  analyser.fftSize = 4096;
-  src.connect(analyser);
-
+  let src: MediaStreamAudioSourceNode | null = null;
+  let analyser: AnalyserNode | null = null;
   let workletNode: AudioWorkletNode | null = null;
   let silentGain: GainNode | null = null;
   let workletFailed = false;
 
   try {
+    src = ctx.createMediaStreamSource(stream);
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 4096;
+    analyser.smoothingTimeConstant = 0;
+    src.connect(analyser);
+
     const useWorklet = await ensureMicWorklet(ctx);
     if (useWorklet) {
       try {
@@ -90,6 +96,7 @@ export async function measureMicArtifacts(stream: MediaStream): Promise<MicProbe
         silentGain.connect(ctx.destination);
       } catch {
         if (workletNode) {
+          try { workletNode.onprocessorerror = null; } catch { /* ignore */ }
           try { workletNode.port.postMessage({ cmd: 'dispose' }); } catch { /* ignore */ }
           try { workletNode.disconnect(); } catch { /* ignore */ }
           try { workletNode.port.close(); } catch { /* ignore */ }
@@ -113,12 +120,15 @@ export async function measureMicArtifacts(stream: MediaStream): Promise<MicProbe
       if (Math.sqrt(sq / timeBuf.length) > 1e-5) break;
     }
 
-    if (workletNode) workletNode.port.postMessage({ cmd: 'reset' });
+    if (workletNode && !workletFailed) {
+      try { workletNode.port.postMessage({ cmd: 'reset' }); } catch { workletFailed = true; }
+    }
 
     const frames = 8;
+    let totalSamples = 0;
+    let totalSum = 0;
     let totalRmsSq = 0;
     let totalClips = 0;
-    let maxDc = 0;
     let maxHumDb = -120;
     let maxWhistleDb = 0;
     let whistleHz = 0;
@@ -129,17 +139,13 @@ export async function measureMicArtifacts(stream: MediaStream): Promise<MicProbe
       analyser.getFloatTimeDomainData(timeBuf);
       analyser.getFloatFrequencyData(freqBuf);
 
-      let sum = 0;
-      let sumSq = 0;
       for (let i = 0; i < timeBuf.length; i++) {
         const s = timeBuf[i];
-        sum += s;
-        sumSq += s * s;
+        totalSamples++;
+        totalSum += s;
+        totalRmsSq += s * s;
         if (Math.abs(s) >= 0.99) totalClips++;
       }
-      const dc = Math.abs(sum / timeBuf.length);
-      if (dc > maxDc) maxDc = dc;
-      totalRmsSq += sumSq / timeBuf.length;
 
       const valid: number[] = [];
       let peakDb = -160;
@@ -183,10 +189,11 @@ export async function measureMicArtifacts(stream: MediaStream): Promise<MicProbe
       };
     }
 
-    const avgRms = Math.sqrt(totalRmsSq / frames);
+    const safeCount = Math.max(1, totalSamples);
+    const avgRms = Math.sqrt(totalRmsSq / safeCount);
     return {
       micNoiseFloorDb: Math.max(-100, Math.min(0, 20 * Math.log10(Math.max(avgRms, 1e-5)))),
-      micDcOffset: maxDc,
+      micDcOffset: Math.abs(totalSum / safeCount),
       micHumDb: maxHumDb,
       micClipCount: totalClips,
       micWhistleDb: maxWhistleDb,
@@ -196,13 +203,14 @@ export async function measureMicArtifacts(stream: MediaStream): Promise<MicProbe
     };
   } finally {
     if (workletNode) {
+      try { workletNode.onprocessorerror = null; } catch { /* ignore */ }
       try { workletNode.port.postMessage({ cmd: 'dispose' }); } catch { /* ignore */ }
       try { workletNode.disconnect(); } catch { /* ignore */ }
       try { workletNode.port.close(); } catch { /* ignore */ }
     }
     try { silentGain?.disconnect(); } catch { /* ignore */ }
-    src.disconnect();
-    analyser.disconnect();
+    try { src?.disconnect(); } catch { /* ignore */ }
+    try { analyser?.disconnect(); } catch { /* ignore */ }
   }
 }
 
@@ -213,7 +221,7 @@ export async function measureClockJitter(): Promise<number | null> {
   const first = await sampleClock();
   if (first === null || first <= 25) return first;
   const repeat = await sampleClock();
-  return repeat !== null && repeat > 25 ? repeat : null;
+  return repeat;
 }
 
 async function sampleClock(): Promise<number | null> {

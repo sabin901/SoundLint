@@ -43,7 +43,10 @@ export const state = {
     preampNode: null,
     filters: [],
     curveFilters: [],
-    pannerNode: null,
+    balanceLeftNode: null,
+    balanceRightNode: null,
+    balanceMergerNode: null,
+    limiterNode: null,
     analyserNode: null,
     mediaSourceNode: null,
     activeTestStop: null,
@@ -67,7 +70,8 @@ export function formatFreq(hz) {
     return hz >= 1000 ? `${hz / 1000}k` : `${hz}`;
 }
 export function formatDb(db) {
-    return `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`;
+    const clean = Math.abs(db) < 0.05 ? 0 : db;
+    return `${clean > 0 ? '+' : ''}${clean.toFixed(1)} dB`;
 }
 export function formatBalance(val) {
     if (val === 0)
@@ -83,7 +87,10 @@ export function setPill(el, text, level) {
 }
 export async function readJsonSafe(res) {
     try {
-        return (await res.json());
+        const parsed = await res.json();
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? parsed
+            : {};
     }
     catch {
         return {};

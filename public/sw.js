@@ -1,4 +1,4 @@
-const CACHE_NAME = 'soundlint-v2';
+const CACHE_NAME = 'soundlint-v3';
 const SHELL_ASSETS = [
   '/',
   '/styles.css',
@@ -22,7 +22,9 @@ const SHELL_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(SHELL_ASSETS.map((asset) => new Request(asset, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -43,7 +45,7 @@ self.addEventListener('fetch', (event) => {
     const cache = await caches.open(CACHE_NAME);
     let response;
     try {
-      response = await fetch(event.request, { cache: 'no-cache' });
+      response = await fetch(url.pathname, { cache: 'no-cache' });
     } catch {
       return (await cache.match(url.pathname)) || Response.error();
     }

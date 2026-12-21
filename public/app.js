@@ -111,11 +111,14 @@ async function detectAndDiagnose(action = 'preview') {
             outputGroupId === state.outputGroupId &&
             inputGroupId === state.inputGroupId)
             return;
-        if (outputLabel !== state.outputLabel || outputGroupId !== state.outputGroupId) {
+        if (state.outputLabel && outputLabel && (outputLabel !== state.outputLabel || outputGroupId !== state.outputGroupId)) {
             listening.route(outputLabel, matchDeviceProfile(outputLabel).formFactor);
             for (const field of document.querySelectorAll('.obs-grid select')) {
                 field.value = 'unknown';
             }
+        }
+        else if (!state.outputLabel && outputLabel) {
+            listening.route(outputLabel, matchDeviceProfile(outputLabel).formFactor);
         }
         state.outputLabel = outputLabel;
         state.inputLabel = inputLabel;
@@ -277,7 +280,9 @@ async function runDiagnosis(payload, save, id) {
     }
     if (!report) {
         const localReport = preview;
-        const prevSame = state.history.find((h) => h.deviceKey === localReport.deviceKey && h.ruleVersion === localReport.ruleVersion) ?? null;
+        const prevSame = state.history.find((h) => h.deviceKey === localReport.deviceKey &&
+            h.ruleVersion === localReport.ruleVersion &&
+            h.metrics?.formatSource === localReport.metrics.formatSource) ?? null;
         const changes = diffDiagnosticReports(prevSame, localReport);
         localReport.changesSinceLastRun = changes;
         report = localReport;
@@ -368,30 +373,37 @@ function exportEqualizerApo() {
     a.href = url;
     a.download = 'soundlint-eq-preset.txt';
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     byId('eq-status').textContent = 'Exported soundlint-eq-preset.txt (Equalizer APO / Peace / AutoEq).';
 }
 async function initBackend() {
-    try {
-        const [healthRes, presetsRes] = await Promise.all([fetch('/api/health'), fetch('/api/presets')]);
-        if (!healthRes.ok || !presetsRes.ok)
-            throw new Error('Backend unavailable');
-        const health = (await healthRes.json());
-        const presetsData = (await presetsRes.json());
-        state.backendOnline = true;
-        state.eqBands = health.eqBands;
-        state.presets = presetsData.presets;
-        setPill(byId('backend-badge'), 'Online · Local server', 'ok');
-        byId('rule-version').textContent = health.ruleVersion;
+    const isLocalHost = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+    if (isLocalHost) {
+        try {
+            const [healthRes, presetsRes] = await Promise.all([fetch('/api/health'), fetch('/api/presets')]);
+            if (!healthRes.ok || !presetsRes.ok)
+                throw new Error('Backend unavailable');
+            const health = (await healthRes.json());
+            const presetsData = (await presetsRes.json());
+            state.backendOnline = true;
+            state.eqBands = health.eqBands;
+            state.presets = presetsData.presets;
+            setPill(byId('backend-badge'), 'Online · Local server', 'ok');
+            byId('rule-version').textContent = health.ruleVersion;
+            renderPresetSelect();
+            loadPresetById(state.activePresetId);
+            return;
+        }
+        catch {
+            // Fall back to browser storage when no local server is running.
+        }
     }
-    catch {
-        state.backendOnline = false;
-        state.eqBands = [...EQ_BANDS];
-        state.presets = [...BUILTIN_PRESETS, ...readLocalArray(LS_PRESETS_KEY)];
-        state.history = readLocalArray(LS_HISTORY_KEY);
-        setPill(byId('backend-badge'), 'Browser storage', 'ok');
-        byId('rule-version').textContent = RULE_VERSION;
-    }
+    state.backendOnline = false;
+    state.eqBands = [...EQ_BANDS];
+    state.presets = [...BUILTIN_PRESETS, ...readLocalArray(LS_PRESETS_KEY)];
+    state.history = readLocalArray(LS_HISTORY_KEY);
+    setPill(byId('backend-badge'), 'Browser storage', 'ok');
+    byId('rule-version').textContent = RULE_VERSION;
     renderPresetSelect();
     loadPresetById(state.activePresetId);
 }
@@ -450,15 +462,18 @@ function wireEvents() {
     });
     byId('btn-download-receipt').addEventListener('click', () => {
         const exported = buildExportReport();
-        if (!exported)
+        if (!exported) {
+            byId('device-note').textContent = 'Run checks first to export a diagnostic report.';
             return;
+        }
         const blob = new Blob([JSON.stringify(exported, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
         a.download = `soundlint-report-${new Date().toISOString().slice(0, 10)}.json`;
         a.click();
-        URL.revokeObjectURL(url);
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        byId('device-note').textContent = 'Downloaded diagnostic report JSON.';
     });
     for (const field of document.querySelectorAll('.obs-grid select')) {
         field.addEventListener('change', renderFaultVerdict);
@@ -487,8 +502,10 @@ function wireEvents() {
     });
     byId('btn-copy-receipt').addEventListener('click', async () => {
         const exported = buildExportReport();
-        if (!exported)
+        if (!exported) {
+            byId('device-note').textContent = 'Run checks first to copy a diagnostic report.';
             return;
+        }
         try {
             await navigator.clipboard.writeText(JSON.stringify(exported, null, 2));
             byId('device-note').textContent = 'Copied diagnostic report JSON to clipboard.';
@@ -536,14 +553,19 @@ function wireEvents() {
     const musicTab = byId('music-tab');
     musicTab.hidden = !navigator.mediaDevices?.getDisplayMedia || !('suppressLocalAudioPlayback' in navigator.mediaDevices.getSupportedConstraints());
     musicTab.addEventListener('click', () => void connectMusicTab());
-    window.addEventListener('pagehide', stopAcousticTest);
     player.addEventListener('play', () => { stopAcousticTest(); ensureAudioGraph(); syncSpectrumLoopState(); });
     player.addEventListener('pause', () => syncSpectrumLoopState());
     player.addEventListener('ended', () => syncSpectrumLoopState());
+    player.addEventListener('error', () => {
+        byId('eq-status').textContent = 'Cannot play this audio file. Choose another format.';
+        syncSpectrumLoopState();
+    });
     byId('audio-file').addEventListener('change', (e) => {
-        const file = e.target.files?.[0];
+        const inputEl = e.target;
+        const file = inputEl.files?.[0];
         if (!file)
             return;
+        inputEl.value = '';
         ensureAudioGraph();
         if (state.fileObjectUrl)
             URL.revokeObjectURL(state.fileObjectUrl);
@@ -557,8 +579,10 @@ function wireEvents() {
         e.preventDefault();
         const input = byId('preset-name-input');
         const name = input.value.trim();
-        if (!name)
+        if (!name) {
+            byId('eq-status').textContent = 'Enter a preset name before saving.';
             return;
+        }
         const rawPreset = {
             name,
             targetDevice: state.lastReport?.profile?.id || 'all',
@@ -622,6 +646,8 @@ function wireEvents() {
         const id = state.activePresetId;
         if (!id.startsWith('custom-'))
             return;
+        if (!window.confirm('Delete this custom EQ preset?'))
+            return;
         if (!state.backendOnline) {
             const nextCustom = readLocalArray(LS_PRESETS_KEY).filter((p) => p.id !== id);
             if (!writeLocalArray(LS_PRESETS_KEY, nextCustom)) {
@@ -654,6 +680,10 @@ function wireEvents() {
     });
     byId('history-filter').addEventListener('change', () => renderHistory());
     byId('btn-clear-history').addEventListener('click', async () => {
+        if (state.history.length === 0)
+            return;
+        if (!window.confirm('Clear all saved diagnostic snapshots?'))
+            return;
         if (!state.backendOnline) {
             if (!writeLocalArray(LS_HISTORY_KEY, [])) {
                 byId('history-status').textContent = 'Could not clear browser history.';
