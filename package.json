@@ -1,0 +1,22 @@
+{
+  "name": "wireless-diagnostics",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Privacy-first Bluetooth & wireless device diagnostics with real-time 10-band Web Audio EQ.",
+  "scripts": {
+    "sync-engine": "cp src/engine.mjs public/engine.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && npm run sync-engine && tsc",
+    "start": "node server.mjs",
+    "test": "node --test tests/engine.test.mjs",
+    "test:browser": "npm run build && node --test tests/browser.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright-core": "1.59.1",
+    "typescript": "5.9.3"
+  }
+}

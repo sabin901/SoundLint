@@ -1,0 +1,4 @@
+public/assets/device-headphones.jpg
+Built-in imagegen, resized to 384 px for the device thumbnail.
+
+Square product photograph for a small audio diagnostic app device thumbnail. One pair of premium unbranded over-ear Bluetooth headphones, dark graphite anodized metal earcups with plush black ear cushions and one continuous curved padded headband. Floating, upright, very slight three-quarter angle, earcups toward bottom. Centered on a uniform near-black #0d0e10 seamless studio background. Subtle cool blue rim light on right edges and broad silver gray highlights on the outer ear cups, natural texture. Restrained industrial design, pin sharp premium commercial photograph. High contrast and recognizable silhouette at small size. Whole object in frame, fills 84 percent of height. No text, logos, wires, stands, people, borders, gradients, graphics, or extra objects.

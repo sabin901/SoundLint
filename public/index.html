@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Check your playback route, compare speakers and headphones, record your microphone and adjust local audio with a 10-band equalizer." />
+  <meta property="og:title" content="iDiagnose — Audio diagnostics and listening tests" />
+  <meta property="og:description" content="Check audio routing and compare speaker, headphone and microphone performance in your browser." />
+  <meta property="og:image" content="/assets/hero-wireless.jpg" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#f3f5f4" />
+  <link rel="icon" type="image/svg+xml" href="/mark.svg" />
+  <title>iDiagnose — Audio diagnostics and listening tests</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0a7166"/><path d="M6 14v4m5-9v14m5-18v22m5-17v12m5-8v4" stroke="white" stroke-linecap="round" stroke-width="2.5"/></svg>iDiagnose</div>
+    <nav class="tabs" aria-label="Workspace">
+      <button id="tab-dashboard" class="tab active" aria-current="page"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#grid"/></svg>Overview</button>
+      <button id="tab-diagnose" class="tab"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#pulse"/></svg>Diagnostics</button>
+      <button id="tab-listen" class="tab"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#listen"/></svg>Listening test</button>
+      <button id="tab-customize" class="tab"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#eq"/></svg>Equalizer</button>
+      <button id="tab-history" class="tab"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#history"/></svg>History</button>
+      <button id="tab-reviews" class="tab"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#reviews"/></svg>Reviews</button>
+    </nav>
+    <div class="topbar-meta"><span id="backend-badge" class="pill pill-info">Connecting…</span></div>
+  </header>
+
+  <main class="shell">
+    <section id="view-dashboard" class="view active">
+      <div class="page-title">
+        <h1>Audio overview</h1>
+        <button id="btn-dash-connect" aria-expanded="false" aria-controls="connect-panel" class="btn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#settings"/></svg>Device setup</button>
+      </div>
+      <div class="overview-grid">
+        <div class="dash-hero">
+          <img id="device-art" hidden alt="" />
+          <div class="dash-hero-content">
+            <p class="eyebrow"><span id="conn-dot" class="conn-dot"></span>Playback output</p>
+            <h2 id="dash-device-name">Checking output…</h2>
+            <p id="dash-subtitle">Reading your system audio settings.</p>
+            <div class="hero-actions">
+              <button id="btn-dash-diagnose" class="btn btn-primary"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#play"/></svg>Run checks</button>
+              <button id="btn-dash-listen" class="btn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#listen"/></svg>Rate sound</button>
+            </div>
+          </div>
+        </div>
+        <div class="section health-widget">
+          <div class="section-head"><h2>Route score</h2><button class="btn btn-ghost" id="btn-method" aria-expanded="false" aria-controls="method"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#info"/></svg>How it works</button></div>
+          <div class="meter">
+            <div class="health-ring-wrap">
+              <svg viewBox="0 0 120 120" width="124" height="124" aria-hidden="true">
+                <circle class="ring-track" cx="60" cy="60" r="50"/>
+                <circle id="health-ring-arc" class="ring-arc is-info" cx="60" cy="60" r="50"/>
+                <circle cx="60" cy="60" r="59" stroke="#a5afaf" stroke-width="2" fill="none" stroke-dasharray="1 5.18"/>
+              </svg>
+              <div class="health-ring-text"><strong id="health-score-val">—</strong><span>/ 100</span></div>
+            </div>
+            <div><strong id="health-score-label">Pending</strong><div id="health-coverage" class="muted">0/7 probes</div></div>
+          </div>
+          <p class="muted"><span id="format-source">Format pending</span>. Sound quality is rated separately.</p>
+          <p id="reported-symptom" role="status" hidden></p>
+        </div>
+      </div>
+      <section class="section" id="method" hidden>
+        <div class="section-head"><h2>Route score calculation</h2><button id="close-method" class="btn btn-ghost"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#close"/></svg>Close</button></div>
+        <p>The app starts at 100 and subtracts the points below, stopping at zero. A named output, sample rate and channel count are required. Only measured conditions can deduct points.</p>
+        <ul class="clean-list" id="deductions"></ul>
+        <details><summary>Thresholds and limits</summary>
+        <p>These are iDiagnose troubleshooting rules for stereo playback. Sample rate below 44.1 kHz costs 35 points, mono 25, possible headset call mode 20 (waived when macOS already shows low rate or mono), reported output latency above 250 ms 10, and clock drift above 25 ms on two samples 10. An intentionally mono speaker can work correctly despite this deduction.</p>
+        <p>The mic loses 10 points once for more than 5 clipped samples, a tonal spike above 18 dB relative to the median, DC offset above 0.03 or hum above −40 dBFS. Otherwise a level above −35 dBFS costs 5. Room noise and speech can affect this check. A silent input is marked unmeasured.</p>
+        <p>Coverage counts device identification, sample rate, channels, input routing, latency, mic signal and clock drift. Bluetooth accessory scans and profile notes never change the score.</p></details>
+      </section>
+
+      <!-- Guided Chrome Connection & Permission Setup -->
+      <div id="connect-panel" class="section connect-panel" hidden>
+        <div class="section-head">
+          <div>
+            <h2>Device setup</h2>
+            <p class="muted">Pair wireless audio devices in system settings before choosing a route here.</p>
+          </div>
+          <button id="btn-connect-close" class="btn btn-sm btn-ghost" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#close"/></svg>Close</button>
+        </div>
+
+        <ol class="clean-list connect-steps">
+          <li><strong>Pair in system Bluetooth:</strong> Open <em>macOS System Settings → Bluetooth</em> (or <em>Windows Settings → Bluetooth &amp; devices</em>) and connect your headset or earbuds there first.</li>
+          <li><strong>Unlock device names in Chrome:</strong> Click <strong>Allow mic and show names</strong> below so Chrome grants access to read full Bluetooth labels and run the mic check.</li>
+          <li><strong>Optional BLE picker (sensors/BLE accessories only):</strong> Chrome's Bluetooth picker only lists standard BLE GATT devices (AirPods audio will not appear there). On macOS, enable <em>System Settings → Privacy &amp; Security → Bluetooth → Google Chrome</em> first.</li>
+        </ol>
+
+        <div id="connect-capabilities" class="checks-grid connect-caps"></div>
+
+        <div class="hero-actions">
+          <button id="btn-connect-mic" class="btn btn-primary btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#mic"/></svg>Allow mic and show names</button>
+          <button id="btn-connect-ble" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#bt"/></svg>Scan Bluetooth LE</button>
+          <button id="btn-connect-route" class="btn btn-sm btn-ghost" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#right"/></svg>Choose Output →</button>
+        </div>
+      </div>
+
+      <div class="page-title minor"><h2>Signal path</h2><button id="btn-dash-customize" class="btn btn-ghost"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#eq"/></svg>Open equalizer</button></div>
+      <div class="vitals-grid">
+        <div class="vital-card">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#speaker"/></svg><span class="meta-label">Output</span>
+          <strong id="vital-output">—</strong>
+          <span id="vital-channels" class="vital-sub">Channels: —</span>
+        </div>
+        <div class="vital-card">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#mic"/></svg><span class="meta-label">Microphone</span>
+          <strong id="vital-mic">—</strong>
+          <span id="vital-hfp" class="vital-sub">Idle</span>
+        </div>
+        <div class="vital-card">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#wave"/></svg><span class="meta-label">Audio engine</span>
+          <strong id="vital-sr">—</strong>
+          <span id="vital-latency" class="vital-sub">Latency: —</span>
+        </div>
+        <div class="vital-card">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#bt"/></svg><span class="meta-label">Bluetooth accessory</span>
+          <strong id="vital-ble">Not scanned</strong>
+          <span class="vital-sub">Independent of playback</span>
+        </div>
+      </div>
+
+      <div class="two-col dash-bottom">
+        <div class="section">
+          <div class="section-head">
+            <h2><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#chart"/></svg>Session history</h2>
+            <span id="trend-delta" class="pill pill-info">No history</span>
+          </div>
+          <div id="dash-sparkline" class="sparkline-box"></div>
+          <div class="trend-stats">
+            <div><span class="meta-label">Average</span><strong id="trend-avg">—</strong></div>
+            <div><span class="meta-label">Runs</span><strong id="trend-count">0</strong></div>
+            <div><span class="meta-label">Latest</span><strong id="trend-last">—</strong></div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-head">
+            <h2><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#list"/></svg>Check results</h2>
+            <span id="dash-overall" class="pill pill-info">Pending</span>
+          </div>
+          <div id="dash-findings" class="findings-list">
+            <p class="muted">Run a diagnosis to inspect prioritized findings.</p>
+          </div>
+          <button class="btn btn-ghost" id="btn-dash-checks"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#right"/></svg>View diagnostics</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DIAGNOSE (Deep Technical View) -->
+    <section id="view-diagnose" class="view">
+      <div class="section compact-header">
+        <div class="hero-top">
+          <div>
+            <p class="eyebrow">Diagnostics</p>
+            <h1 id="device-profile-name" class="section-title-lg">Scanning…</h1>
+            <p id="device-subtitle" class="muted">Run playback checks first. Probe the mic in a quiet room to check its signal and reveal hidden names.</p>
+          </div>
+          <span id="diag-overall" class="pill pill-info">Pending</span>
+        </div>
+
+        <div class="hero-actions">
+          <button id="btn-diagnose" class="btn btn-primary" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#pulse"/></svg>Run checks</button>
+          <button id="btn-mic-probe" class="btn" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#mic"/></svg>Test microphone</button>
+          <button id="btn-ble" class="btn" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#bt"/></svg>Scan Bluetooth LE</button>
+          <button id="btn-print-receipt" class="btn btn-ghost" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#print"/></svg>Print / PDF</button>
+          <button id="btn-download-receipt" class="btn btn-ghost" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#download"/></svg>Download JSON</button>
+          <button id="btn-copy-receipt" class="btn btn-ghost" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#copy"/></svg>Copy JSON</button>
+        </div>
+
+        <div id="sink-switcher-row" class="sink-row" hidden>
+          <label class="field inline-field">
+            <span>Output</span>
+            <select id="output-device-select" class="select-sm"></select>
+          </label>
+        </div>
+
+        <p id="device-note" class="hint" role="status"></p>
+        <div id="diag-changes" class="changes-strip" hidden></div>
+      </div>
+
+      <div class="section">
+        <div class="section-head">
+          <h2><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#pulse"/></svg>Session checks</h2>
+          <span id="diag-timestamp" class="muted">Not run yet</span>
+        </div>
+        <div id="diag-checks" class="checks-grid">
+          <p class="muted">Initializing automatic device diagnosis…</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="section">
+          <div class="section-head">
+            <h2><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#info"/></svg>Device notes</h2>
+          </div>
+          <ul id="known-issues-list" class="clean-list">
+            <li>Waiting for device profile…</li>
+          </ul>
+        </div>
+
+        <div class="section">
+          <div class="section-head">
+            <h2><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#listen"/></svg>Test sounds</h2>
+            <span id="test-status" class="muted">Ready</span>
+          </div>
+          <div class="btn-group">
+            <button id="btn-test-left" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#left"/></svg>Left</button>
+            <button id="btn-test-right" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#right"/></svg>Right</button>
+            <button id="btn-test-phase" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#wave"/></svg>Phase</button>
+            <button id="btn-test-sweep" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#wave"/></svg>20 Hz–18 kHz Sweep</button>
+            <button id="btn-test-pink" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#wave"/></svg>Pink Noise</button>
+            <button id="btn-test-stop" class="btn btn-sm btn-danger" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#stop"/></svg>Stop</button>
+          </div>
+          <p class="hint">Start at low volume. Listen for channel differences, rattles or distortion. Left, Right and Phase bypass EQ. Sweep and Pink Noise use the current EQ.</p>
+        </div>
+      </div>
+
+      <div class="section" id="fault-finder-card">
+        <div class="section-head">
+          <div>
+            <h2>Troubleshoot a sound problem</h2>
+            <p class="muted">Compare one change at a time. These suggestions depend on your observations and cannot confirm a hardware failure.</p>
+          </div>
+          <span id="fault-badge" class="pill pill-info">Low confidence</span>
+        </div>
+
+        <div class="obs-grid">
+          <label class="field">
+            <span>Left / Right Tones &amp; Sweep</span>
+            <select id="obs-speaker">
+              <option value="unknown">Not tested</option>
+              <option value="clean">Clean on both sides</option>
+              <option value="left">Static / rattle — Left</option>
+              <option value="right">Static / rattle — Right</option>
+              <option value="both">Static / rattle — Both</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Noise Control = Off</span>
+            <select id="obs-mode-off">
+              <option value="unknown">Not tested / N/A</option>
+              <option value="clean">Clean (no static)</option>
+              <option value="left">Static — Left</option>
+              <option value="right">Static — Right</option>
+              <option value="both">Static — Both</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Transparency / ANC On</span>
+            <select id="obs-mode-anc">
+              <option value="unknown">Not tested / N/A</option>
+              <option value="clean">Clean (no static)</option>
+              <option value="left">Static — Left</option>
+              <option value="right">Static — Right</option>
+              <option value="both">Static — Both</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Static heard during headset mic use</span>
+            <select id="obs-call-side"><option value="unknown">Not checked</option><option value="clean">None</option><option value="left">Left</option><option value="right">Right</option><option value="both">Both</option></select>
+          </label>
+          <label class="field"><span>Same output with a separate mic</span>
+            <select id="obs-separate-mic"><option value="unknown">Not compared</option><option value="clean">Static cleared</option><option value="noisy">Static remained</option></select>
+          </label>
+          <label class="field"><span>Bass breakup on music</span>
+            <select id="obs-bass"><option value="unknown">Keep volume comfortable</option><option value="clean">Clear</option><option value="normal">At comfortable volume</option><option value="loud">Previously heard at high volume</option></select>
+          </label>
+          <label class="field">
+            <span>Noise in recording or heard by caller</span>
+            <select id="obs-mic-side">
+              <option value="unknown">Not tested</option>
+              <option value="clean">Clean on both / separate mic</option>
+              <option value="left">Noisy / static — Left</option>
+              <option value="right">Noisy / static — Right</option>
+              <option value="both">Noisy / static — Both</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Factory Reset Already Tried?</span>
+            <select id="obs-reset">
+              <option value="unknown">Not tried yet</option>
+              <option value="yes">Yes — still happens</option>
+              <option value="no">No — fixed by reset</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Happens on a Second Device?</span>
+            <select id="obs-second-device">
+              <option value="unknown">Not tested</option>
+              <option value="yes">Yes — phone &amp; computer</option>
+              <option value="no">No — only this device</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="fault-verdict" class="verdict-box">
+          <strong id="fault-title">Need Controlled Test Observations</strong>
+          <p id="fault-summary" class="muted">Select any checks you completed above to classify software vs. likely hardware fault.</p>
+          <ul id="fault-evidence" class="clean-list"></ul>
+          <p class="eyebrow verdict-subhead">Recommended Next Steps</p>
+          <ul id="fault-steps" class="clean-list"></ul>
+        </div>
+      </div>
+
+      <div class="section" id="ear-guide">
+        <div class="section-head">
+          <h2>One-sided static and microphone checks</h2>
+          <span class="muted">Manual listening test</span>
+        </div>
+        <ol class="clean-list">
+          <li><strong>Isolate the earbud speaker:</strong> Run <em>Left</em> and <em>Right</em> tones above (and the <em>20 Hz–18 kHz Sweep</em>). If static only happens on one side, test the next step.</li>
+          <li><strong>Compare noise control modes.</strong> If supported, switch noise cancellation off on your device and repeat the listening test. Note when the static changes.</li>
+          <li><strong>Compare microphones.</strong> Try a different input in your system settings. If your phone allows left or right mic selection, repeat the same call on each setting.</li>
+          <li><strong>Check the device guide.</strong> Follow the manufacturer’s model-specific cleaning and reset instructions if the issue continues.</li>
+          <li><strong>In-ear sensor check:</strong> Chrome cannot read optical/skin-detect ear sensors directly — use your phone/Mac OS popup to confirm both buds register in-ear.</li>
+        </ol>
+      </div>
+
+      <div class="section">
+        <div class="section-head">
+          <h2>Browser limitations</h2>
+          <span class="muted">Measurement scope</span>
+        </div>
+        <ul id="assumptions-list" class="clean-list"></ul>
+
+      </div>
+    </section>
+
+    <section class="view" id="view-listen">
+      <div class="page-title"><h1>Listening test</h1><button class="btn" id="clear-listening"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#reset"/></svg>Start over</button></div>
+      <div class="listen-grid">
+        <div class="section listen-controls">
+          <label class="field"><strong>What are you testing?</strong>
+            <select id="listen-profile">
+              <option value="speaker">Loudspeaker</option>
+              <option value="headphones">Headphones</option>
+              <option value="earbuds">Earphones / AirPods</option>
+              <option value="headset">Headset with microphone</option>
+              <option value="budsMic">Earbuds with microphone</option>
+              <option value="mic">Microphone</option>
+            </select>
+          </label>
+          <p id="listen-route" class="muted"></p>
+          <div id="music-test">
+            <h2>Reference track</h2>
+            <p>Use a familiar recording with vocals, bass and percussion. Match levels by ear at a comfortable volume and repeat each passage. This player bypasses the app EQ.</p>
+            <label class="btn file-button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#upload"/></svg>Choose audio<input id="reference-file" type="file" accept="audio/*"></label>
+          </div>
+          <div id="speech-test">
+            <h2>Voice sample</h2>
+            <p>Use the intended system input. Say “Please send six small packages by Friday.” Repeat with room noise at the same distance. Compare on the same playback device.</p>
+            <button id="record-voice" class="btn"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#mic"/></svg><span id="voice-action">Record 6 seconds</span></button>
+            <p id="voice-label" class="muted"></p>
+          </div>
+          <audio id="reference-player" controls hidden></audio>
+          <p id="sample-note" role="status" class="muted">Audio stays in this tab.</p>
+        </div>
+        <div class="section">
+          <div class="section-head"><h2>Rate what you hear</h2><span class="muted">Leave untested criteria blank</span></div>
+          <p class="scale">1 Poor · 2 Distracting · 3 Acceptable · 4 Good · 5 Excellent</p>
+          <div id="ratings"></div>
+        </div>
+        <aside class="section listening-total">
+          <h2>Your listening score</h2>
+          <output id="listen-result" aria-live="polite"></output>
+          <div id="group-results"></div>
+          <p>Your ratings describe this setup and listening position. Complete all rows to get a score.</p>
+          <details open><summary>How it’s calculated</summary>
+            <p>Each rating earns (rating − 1) × 25 points. The five criteria count equally. A headset averages playback and microphone scores equally.</p>
+            <p>For example, 5, 4, 4, 3, 4 earns (100 + 75 + 75 + 50 + 75) ÷ 5 = 75.</p>
+            <p>These are personal ratings. Lab tests use calibrated equipment and controlled conditions.</p>
+          </details>
+          <details class="sources"><summary>What a lab would measure</summary>
+            <p><a href="https://www.cta.tech/standards/ansicta-2034-b/" target="_blank" rel="noopener noreferrer">Speakers · CTA-2034-B</a><br>Frequency response, output limits and changes with listening angle.</p>
+            <p><a href="https://webstore.iec.ch/en/publication/86573" target="_blank" rel="noopener noreferrer">Headphones · IEC 60268-7</a><br>Measured response on a fixture. Fit and seal can change the result.</p>
+            <p><a href="https://webstore.iec.ch/en/publication/32039" target="_blank" rel="noopener noreferrer">Microphones · IEC 60268-4</a><br>Sensitivity, directionality and dynamic range. For speech in noise, <a href="https://www.itu.int/itu-t/recommendations/rec.aspx?rec=p.835" target="_blank" rel="noopener noreferrer">ITU-T P.835</a> separates speech, background and overall quality.</p>
+            <p>The five questions and equal weights are iDiagnose choices. These standards do not assign this score.</p>
+          </details>
+          <button class="btn" id="export-listening" disabled><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#download"/></svg>Download ratings</button>
+        </aside>
+      </div>
+    </section>
+    <!-- TAB 3: CUSTOMIZE (Real-Time EQ) -->
+    <section id="view-customize" class="view">
+      <div class="section">
+        <div class="section-head">
+          <h1>Music source</h1>
+          <button hidden class="btn btn-primary" id="music-tab" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#listen"/></svg><span id="music-label">Connect music tab</span></button>
+        </div>
+        <p id="music-status" role="status">In desktop Chrome, connect a YouTube tab with Share tab audio enabled. Chrome requests video access too. Video is disabled on connection. Leaving Equalizer disconnects the tab.</p>
+        <p class="muted">For local music, load an audio file below. Other apps control their own sound. On iPhone, use Settings → Apps → Music → EQ for Apple Music.</p>
+      </div>
+      <div class="section">
+        <div class="section-head">
+          <div>
+            <h2><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#eq"/></svg>Equalizer</h2>
+            <p id="curve-note" class="muted">Estimated response until playback starts.</p>
+          </div>
+          <div class="btn-group">
+            <span id="viewport-mode-pill" class="pill pill-ok">EQ Active</span>
+            <button id="btn-eq-toggle" class="btn btn-primary btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#power"/></svg><span id="eq-toggle-label">EQ on</span></button>
+            <button id="btn-reset-eq" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#reset"/></svg>Reset Flat</button>
+            <label class="btn btn-sm file-button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#upload"/></svg>
+              Import AutoEq (.txt)
+              <input id="autoeq-import" type="file" accept=".txt,text/plain" />
+            </label>
+            <button id="btn-export-apo" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#download"/></svg>Export APO (.txt)</button>
+          </div>
+        </div>
+
+        <canvas id="spectrum-canvas"></canvas>
+
+        <div class="eq-toolbar">
+          <label class="field">
+            <span>Preset</span>
+            <select id="preset-select"></select>
+          </label>
+          <label class="field">
+            <span>Preamp <strong id="preamp-val">-2.0 dB</strong></span>
+            <input id="preamp-slider" type="range" min="-12" max="6" step="0.1" value="-2" />
+          </label>
+          <label class="field">
+            <span>L/R Balance <strong id="balance-val">Center</strong></span>
+            <input id="balance-slider" type="range" min="-1" max="1" step="0.01" value="0" />
+          </label>
+        </div>
+
+        <div id="eq-sliders" class="fader-grid"></div>
+
+        <div class="balance-helper">
+          <div class="section-head">
+            <div>
+              <h2>Channel balance</h2>
+              <p class="muted">Play an alternating 1 kHz tone and nudge balance until both ears feel centered.</p>
+            </div>
+            <div class="btn-group">
+              <button id="btn-bal-play" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#play"/></svg>Play alternating tone</button>
+              <button id="btn-bal-left" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#left"/></svg>Shift left</button>
+              <button id="btn-bal-center" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#settings"/></svg>Equal</button>
+              <button id="btn-bal-right" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#right"/></svg>Shift right</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="section">
+          <div class="section-head">
+            <h2>Audio player</h2>
+          </div>
+          <div class="audio-row">
+            <label class="btn btn-sm file-button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#upload"/></svg>
+              Load Audio File
+              <input id="audio-file" type="file" accept="audio/*" />
+            </label>
+            <button id="btn-pink-eq" class="btn btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#wave"/></svg>Pink Noise</button>
+            <button id="btn-stop-eq" class="btn btn-sm btn-danger" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#stop"/></svg>Stop</button>
+          </div>
+          <audio id="audio-player" controls class="audio-player"></audio>
+          <p class="hint">Audio stays strictly local in your browser. Nothing is uploaded.</p>
+        </div>
+
+        <div class="section">
+          <div class="section-head">
+            <h2>Custom presets</h2>
+          </div>
+          <form id="save-preset-form" class="save-form">
+            <input aria-label="Preset name" id="preset-name-input" type="text" maxlength="60" placeholder="Preset name (e.g., My Bluetooth Headphones)" required />
+            <div class="btn-group">
+              <button class="btn btn-primary btn-sm" type="submit"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#save"/></svg>Save Preset</button>
+              <button id="btn-delete-preset" class="btn btn-danger btn-sm" type="button" disabled><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#trash"/></svg>Delete Custom</button>
+            </div>
+          </form>
+          <p id="eq-status" class="hint">Built-in presets are protected. Save your changes as a custom preset.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: HISTORY (Regression Tracking) -->
+    <section id="view-history" class="view">
+      <div class="section">
+        <div class="section-head">
+          <div>
+            <h2><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#chart"/></svg>Session history</h2>
+            <p class="muted">Compare the last 50 scored checks. Personal listening ratings download separately.</p>
+          </div>
+          <div class="btn-group">
+            <select aria-label="Filter history by output" id="history-filter" class="select-sm"></select>
+            <button id="btn-clear-history" class="btn btn-danger btn-sm" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#trash"/></svg>Clear History</button>
+          </div>
+        </div>
+        <p class="muted" id="history-status" role="status"></p>
+        <div id="history-list" class="history-list">
+          <p class="muted">No saved diagnostic snapshots yet. Run a diagnosis to begin tracking.</p>
+        </div>
+      </div>
+    </section>
+    <section id="view-reviews" class="view">
+      <div class="page-title"><h1>Device reviews</h1></div>
+      <div class="two-col review-columns">
+        <div class="section">
+          <h2>Write a review</h2>
+          <p class="muted">Guest names are public and unverified. Use a nickname. Only your display name, model, rating and review will be shared with a timestamp.</p>
+          <form id="guest-form" class="save-form">
+            <label class="field">Guest display name<input type="text" id="guest-name" required minlength="2" maxlength="32" autocomplete="nickname"></label>
+            <button class="btn btn-primary">Join as guest</button>
+          </form>
+          <form id="review-form" class="save-form" hidden>
+            <div class="section-head"><strong id="review-author"></strong><button type="button" class="btn btn-ghost" id="guest-leave">Sign out</button></div>
+            <label class="field">Device model<input type="text" name="device" required minlength="2" maxlength="80" placeholder="e.g. AirPods Pro"></label>
+            <label class="field">Your rating<select name="rating" required><option value="">Choose a rating</option><option value="5">5 · Excellent</option><option value="4">4 · Good</option><option value="3">3 · Fair</option><option value="2">2 · Poor</option><option value="1">1 · Very poor</option></select></label>
+            <label class="field">Review<textarea name="body" required minlength="10" maxlength="1000" rows="5" placeholder="How did music, comfort or calls compare with your expectations?"></textarea></label>
+            <button class="btn btn-primary" id="publish-review"><svg class="icon" aria-hidden="true"><use href="/icons.svg#reviews"/></svg>Publish review</button>
+          </form>
+          <p role="status" id="review-feedback"></p>
+        </div>
+        <div class="section">
+          <h2>Recent reviews</h2>
+          <label class="field">Filter by model<input type="text" id="review-filter" placeholder="Search devices"></label>
+          <p id="review-status" class="muted" role="status"></p>
+          <div id="review-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>iDiagnose / Audio diagnostics</span>
+    <span>Diagnostic rules <strong id="rule-version">—</strong></span>
+  </footer>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

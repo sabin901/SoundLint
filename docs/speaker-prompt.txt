@@ -1,0 +1,4 @@
+public/assets/device-speaker.jpg
+Built-in imagegen, resized to 900 px for the playback banner.
+
+Product photography for an audio diagnostics app, landscape 3:2 banner. A single exquisite, compact nearfield bookshelf loudspeaker, graphite black satin rectangular cabinet with gently rounded edges, one small dark metallic dome tweeter in a shallow waveguide at top and one large textured charcoal bass driver with rubber surround below. Three quarter view, looking slightly at the left side panel, frontal face pointing slightly right. It stands upright, centered, with its entire silhouette visible and occupying 88 percent of the image height, against a uniform seamless very dark graphite #0e1217 studio background. Subtle cool rim light, realistic natural silver reflections that show every concentric ring of the speaker. Restrained commercial photography, precise tactile surfaces. No letters, logos, LEDs, lettering, hands, interface, other objects, cables or visible room.
