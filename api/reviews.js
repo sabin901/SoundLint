@@ -4,8 +4,10 @@ import { makeReview } from '../src/reviews.mjs';
 // Shared serverless storage. Keep the write token server-side.
 export default async function reviews(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const { KV_REST_API_URL, KV_REST_API_TOKEN, UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN } = process.env;
+  const [url, token] = KV_REST_API_URL && KV_REST_API_TOKEN
+    ? [KV_REST_API_URL, KV_REST_API_TOKEN]
+    : [UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN];
   if (!url || !token) return res.status(503).json({ error: 'Reviews are not configured.' });
   async function transaction(commands) {
     const response = await fetch(url + '/multi-exec', {

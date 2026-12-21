@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import { createAppServer } from '../server.mjs';
 
 test('Chrome playback, routing, diagnostics, persistence and offline shell', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'idiagnose-chrome-'));
+  const dir = await mkdtemp(join(tmpdir(), 'soundlint-chrome-'));
   const server = createAppServer({ dataFile: join(dir, 'presets.json'), historyFile: join(dir, 'history.json') });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = 'http://127.0.0.1:' + server.address().port;

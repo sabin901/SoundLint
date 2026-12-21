@@ -1,4 +1,4 @@
-// iDiagnose — single-authority deterministic engine: device profiles, preset validation,
+// SoundLint — single-authority deterministic engine: device profiles, preset validation,
 // AutoEq import parsing, deep audio/BLE diagnostics with 0-100 scoring, and regression diffing.
 
 export const RULE_VERSION = '2026.12.8';

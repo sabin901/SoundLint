@@ -4,7 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Check your playback route, compare speakers and headphones, record your microphone and adjust local audio with a 10-band equalizer." />
-  <meta property="og:title" content="iDiagnose — Audio diagnostics and listening tests" />
+  <meta property="og:title" content="SoundLint — Audio diagnostics and listening tests" />
+  <meta property="og:url" content="https://soundlint.vercel.app/" />
+  <link rel="canonical" href="https://soundlint.vercel.app/" />
   <meta property="og:description" content="Check audio routing and compare speaker, headphone and microphone performance in your browser." />
   <meta property="og:image" content="/assets/hero-wireless.jpg" />
   <meta property="og:type" content="website" />
@@ -12,12 +14,13 @@
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#f3f5f4" />
   <link rel="icon" type="image/svg+xml" href="/mark.svg" />
-  <title>iDiagnose — Audio diagnostics and listening tests</title>
+  <title>SoundLint — Audio diagnostics and listening tests</title>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"SoundLint","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","description":"Check your playback route, compare speakers and headphones, test your microphone and adjust local audio with a 10-band equalizer."}</script>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0a7166"/><path d="M6 14v4m5-9v14m5-18v22m5-17v12m5-8v4" stroke="white" stroke-linecap="round" stroke-width="2.5"/></svg>iDiagnose</div>
+    <div class="brand"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><title>SoundLint</title><rect width="32" height="32" rx="8" fill="#0a7166"/><path d="M6 14v4m5-9v14m5-18v22m5-17v12m5-8v4" stroke="white" stroke-linecap="round" stroke-width="2.5"/></svg>SoundLint</div>
     <nav class="tabs" aria-label="Workspace">
       <button id="tab-dashboard" class="tab active" aria-current="page"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#grid"/></svg>Overview</button>
       <button id="tab-diagnose" class="tab"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#pulse"/></svg>Diagnostics</button>
@@ -70,7 +73,7 @@
         <p>The app starts at 100 and subtracts the points below, stopping at zero. A named output, sample rate and channel count are required. Only measured conditions can deduct points.</p>
         <ul class="clean-list" id="deductions"></ul>
         <details><summary>Thresholds and limits</summary>
-        <p>These are iDiagnose troubleshooting rules for stereo playback. Sample rate below 44.1 kHz costs 35 points, mono 25, possible headset call mode 20 (waived when macOS already shows low rate or mono), reported output latency above 250 ms 10, and clock drift above 25 ms on two samples 10. An intentionally mono speaker can work correctly despite this deduction.</p>
+        <p>These are SoundLint troubleshooting rules for stereo playback. Sample rate below 44.1 kHz costs 35 points, mono 25, possible headset call mode 20 (waived when macOS already shows low rate or mono), reported output latency above 250 ms 10, and clock drift above 25 ms on two samples 10. An intentionally mono speaker can work correctly despite this deduction.</p>
         <p>The mic loses 10 points once for more than 5 clipped samples, a tonal spike above 18 dB relative to the median, DC offset above 0.03 or hum above −40 dBFS. Otherwise a level above −35 dBFS costs 5. Room noise and speech can affect this check. A silent input is marked unmeasured.</p>
         <p>Coverage counts device identification, sample rate, channels, input routing, latency, mic signal and clock drift. Bluetooth accessory scans and profile notes never change the score.</p></details>
       </section>
@@ -379,7 +382,7 @@
             <p><a href="https://www.cta.tech/standards/ansicta-2034-b/" target="_blank" rel="noopener noreferrer">Speakers · CTA-2034-B</a><br>Frequency response, output limits and changes with listening angle.</p>
             <p><a href="https://webstore.iec.ch/en/publication/86573" target="_blank" rel="noopener noreferrer">Headphones · IEC 60268-7</a><br>Measured response on a fixture. Fit and seal can change the result.</p>
             <p><a href="https://webstore.iec.ch/en/publication/32039" target="_blank" rel="noopener noreferrer">Microphones · IEC 60268-4</a><br>Sensitivity, directionality and dynamic range. For speech in noise, <a href="https://www.itu.int/itu-t/recommendations/rec.aspx?rec=p.835" target="_blank" rel="noopener noreferrer">ITU-T P.835</a> separates speech, background and overall quality.</p>
-            <p>The five questions and equal weights are iDiagnose choices. These standards do not assign this score.</p>
+            <p>The five questions and equal weights are SoundLint choices. These standards do not assign this score.</p>
           </details>
           <button class="btn" id="export-listening" disabled><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#download"/></svg>Download ratings</button>
         </aside>
@@ -530,7 +533,7 @@
   </main>
 
   <footer class="footer">
-    <span>iDiagnose / Audio diagnostics</span>
+    <span>SoundLint / Audio diagnostics</span>
     <span>Diagnostic rules <strong id="rule-version">—</strong></span>
   </footer>
 

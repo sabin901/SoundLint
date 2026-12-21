@@ -185,7 +185,7 @@ export function setupListening(getContext, pauseOtherAudio) {
             timestamp: new Date().toISOString(), formula: 'Mean of (rating - 1) × 25 within each group, then mean of groups.' };
         const link = document.createElement('a');
         link.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
-        link.download = 'idiagnose-listening.json';
+        link.download = 'soundlint-listening.json';
         link.click();
         URL.revokeObjectURL(link.href);
     };

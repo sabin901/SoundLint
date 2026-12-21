@@ -32,6 +32,8 @@ const MIME_TYPES = {
   '.mjs': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.png': 'image/png'
@@ -200,7 +202,7 @@ export function createAppServer({
       if (pathname === '/api/health' && req.method === 'GET') {
         return sendJson(res, 200, {
           ok: true,
-          service: 'idiagnose',
+          service: 'soundlint',
           ruleVersion: RULE_VERSION,
           eqBands: EQ_BANDS
         });
@@ -374,6 +376,6 @@ if (isMain) {
   const port = Number.isInteger(rawPort) && rawPort >= 0 && rawPort <= 65535 ? rawPort : 4173;
   const server = createAppServer();
   server.listen(port, '127.0.0.1', () => {
-    console.log(`iDiagnose running at http://localhost:${port}`);
+    console.log(`SoundLint running at http://localhost:${port}`);
   });
 }

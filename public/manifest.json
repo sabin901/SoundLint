@@ -1,6 +1,6 @@
 {
-  "name": "iDiagnose — Audio diagnostics and listening tests",
-  "short_name": "iDiagnose",
+  "name": "SoundLint — Audio diagnostics and listening tests",
+  "short_name": "SoundLint",
   "description": "Check audio routing, rate speakers and headphones, compare microphone recordings and tune a 10-band equalizer.",
   "start_url": "/",
   "display": "standalone",

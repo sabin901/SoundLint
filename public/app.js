@@ -1,4 +1,4 @@
-// iDiagnose — strict TypeScript frontend.
+// SoundLint — strict TypeScript frontend.
 // Dual-mode: uses /api/* locally when available, or private browser localStorage + shared engine.mjs when deployed statically.
 import { setupReviews } from './reviews.js';
 import { setupListening } from './listening.js';
@@ -1332,7 +1332,7 @@ function loadPresetById(id) {
 function exportEqualizerApo() {
     const safeDevice = (state.outputLabel || 'Wireless Device').replace(/[\r\n]+/g, ' ').trim();
     const lines = [
-        '# Exported from iDiagnose',
+        '# Exported from SoundLint',
         `# Device: ${safeDevice}`,
         `Preamp: ${state.preampDb.toFixed(1)} dB`
     ];
@@ -1344,10 +1344,10 @@ function exportEqualizerApo() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'idiagnose-eq-preset.txt';
+    a.download = 'soundlint-eq-preset.txt';
     a.click();
     URL.revokeObjectURL(url);
-    byId('eq-status').textContent = 'Exported idiagnose-eq-preset.txt (Equalizer APO / Peace / AutoEq).';
+    byId('eq-status').textContent = 'Exported soundlint-eq-preset.txt (Equalizer APO / Peace / AutoEq).';
 }
 async function initBackend() {
     try {
@@ -1478,7 +1478,7 @@ function wireEvents() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `idiagnose-report-${new Date().toISOString().slice(0, 10)}.json`;
+        a.download = `soundlint-report-${new Date().toISOString().slice(0, 10)}.json`;
         a.click();
         URL.revokeObjectURL(url);
     });

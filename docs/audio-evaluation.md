@@ -1,10 +1,10 @@
-# Evaluating speakers, headphones and microphones with iDiagnose
+# Evaluating speakers, headphones and microphones with SoundLint
 
 ## What the scores answer
 
 Use **Overview → How it works** to find problems with a browser playback session. Use **Listening test** to rate the sound of a particular setup. The two numbers stay separate. A perfectly configured browser can play through a damaged driver. An excellent mono loudspeaker can lose points in a check aimed at stereo playback.
 
-The published standard scopes and research abstracts reviewed here describe measurement procedures, listening protocols and specific predictors of preference. I found no single accepted 0–100 grade that combines room speakers, in-ear monitors, headsets and microphones. These are product rules for iDiagnose. They have not been validated as a predictor of customer preference, device lifespan or repair needs.
+The published standard scopes and research abstracts reviewed here describe measurement procedures, listening protocols and specific predictors of preference. I found no single accepted 0–100 grade that combines room speakers, in-ear monitors, headsets and microphones. These are product rules for SoundLint. They have not been validated as a predictor of customer preference, device lifespan or repair needs.
 
 ## Rubric and comparison method
 

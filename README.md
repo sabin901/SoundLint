@@ -1,10 +1,12 @@
-# iDiagnose https://i-diagnose.vercel.app/
+# SoundLint
 
-iDiagnose checks the audio route used by this page, helps compare left and right playback, and applies a 10-band EQ to a shared Chrome music tab, local audio and selected test signals. Use desktop Chrome on localhost or HTTPS.
+Live demo: [https://soundlint.vercel.app/](https://soundlint.vercel.app/)
+
+SoundLint checks the audio route used by this page, helps compare left and right playback, and applies a 10-band EQ to a shared Chrome music tab, local audio and selected test signals. Use desktop Chrome on localhost or HTTPS.
 
 ## Run locally
 
-With Node.js 20 or later, run `npm start` and open [iDiagnose](http://localhost:4173). The compiled files are included. The server listens on the local loopback interface.
+With Node.js 20 or later, run `npm start` and open [SoundLint](http://localhost:4173). The compiled files are included. The server listens on the local loopback interface.
 
 1. Pair your headset in system settings. In **Device setup**, choose **Allow mic and show names** if Chrome hides device labels. This runs a brief microphone check and releases the input.
 2. In **Diagnostics**, select the output where supported. Otherwise use your system default. **Run checks** checks playback. **Test microphone** also samples the input, so use a quiet room.
@@ -45,7 +47,7 @@ For static hosting, publish only `public/` at the site root over HTTPS. Static m
 Open **Reviews**, join with a nickname, enter a model, rate it and publish. Guest sign-up remembers an unverified display name in the browser. Signing out clears the name and leaves existing posts visible. The latest 200 posts are shared on that server. Audio and diagnostic reports are excluded.
 
 - Local Node mode saves posts to the ignored file `data/reviews.json`. This server is loopback only.
-- For Vercel, deploy the full repository including `api/reviews.js`. Set server environment variables `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` for an [Upstash Redis database](https://upstash.com/docs/redis/features/restapi) and redeploy. The function uses the list `idiagnose:reviews` and a five-post limit per IP per minute. Do not put tokens in the frontend. Test publishing and reading from two different browsers after deployment.
+- For Vercel, deploy the full repository including `api/reviews.js`. Connect Upstash for Redis through the Vercel Marketplace with the default `KV_REST_API_URL` and `KV_REST_API_TOKEN` names, or manually set server environment variables `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` for an [Upstash Redis database](https://upstash.com/docs/redis/features/restapi) and redeploy. The function uses the list `idiagnose:reviews` and a five-post limit per IP per minute. Do not put tokens in the frontend. Test publishing and reading from two different browsers after deployment.
 - Static files alone support offline audio checks. Shared publication requires the API. Guests can choose duplicate names. For a public classroom rollout, establish a moderation and removal process before inviting students.
 
 ## Development

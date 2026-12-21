@@ -204,7 +204,7 @@ test('HTTP API lifecycle, security guards, concurrency, and history persistence'
     assert.equal(indexRes.status, 200);
     assert.ok(indexRes.headers.get('content-security-policy'));
     assert.equal(indexRes.headers.get('x-frame-options'), 'DENY');
-    assert.match(await indexRes.text(), /iDiagnose/);
+    assert.match(await indexRes.text(), /SoundLint/);
 
     // Artwork serves as image/jpeg
     const artRes = await fetch(`${baseUrl}/assets/hero-wireless.jpg`);
@@ -270,7 +270,7 @@ test('HTTP API lifecycle, security guards, concurrency, and history persistence'
     // Health & Profiles
     const health = await (await fetch(`${baseUrl}/api/health`)).json();
     assert.equal(health.ok, true);
-    assert.equal(health.service, 'idiagnose');
+    assert.equal(health.service, 'soundlint');
     assert.equal(health.ruleVersion, RULE_VERSION);
     const profiles = await (await fetch(`${baseUrl}/api/profiles`)).json();
     assert.equal(profiles.profiles[0].id, 'sony-wh-wf');
@@ -485,6 +485,8 @@ test('hosted reviews reject other origins, validate input and share only public 
   const { default: handler } = await import('../api/reviews.js');
   const env = { ...process.env, UPSTASH_REDIS_REST_URL: 'https://example.test', UPSTASH_REDIS_REST_TOKEN: 'fixture' };
   const original = process.env;
+  delete env.KV_REST_API_URL;
+  delete env.KV_REST_API_TOKEN;
   process.env = env;
   t.after(() => { process.env = original; });
   let saved;
@@ -511,6 +513,13 @@ test('hosted reviews reject other origins, validate input and share only public 
   await handler({ method: 'GET', headers }, res);
   assert.equal(res.data[0].guest, 'Lee');
   assert.equal(res.data[0].privateLabel, undefined);
+  env.KV_REST_API_URL = env.UPSTASH_REDIS_REST_URL;
+  env.KV_REST_API_TOKEN = env.UPSTASH_REDIS_REST_TOKEN;
+  delete env.UPSTASH_REDIS_REST_URL;
+  delete env.UPSTASH_REDIS_REST_TOKEN;
+  await handler({ method: 'GET', headers }, res);
+  assert.equal(res.code, 200);
+  assert.equal(res.data[0].device, 'Buds');
   count = 5;
   await handler({ method: 'POST', headers, body }, res);
   assert.equal(res.code, 429);
