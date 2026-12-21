@@ -430,6 +430,12 @@ async function initBackend() {
     byId('rule-version').textContent = RULE_VERSION;
     renderPresetSelect();
     loadPresetById(state.activePresetId);
+    if (!isLocalHost && navigator.onLine && !document.querySelector('script[src="/_vercel/insights/script.js"]')) {
+        const s = document.createElement('script');
+        s.defer = true;
+        s.src = '/_vercel/insights/script.js';
+        document.head.appendChild(s);
+    }
 }
 function wireEvents() {
     byId('tab-listen').addEventListener('click', () => switchView('listen'));

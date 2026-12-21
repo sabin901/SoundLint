@@ -477,6 +477,12 @@ async function initBackend(): Promise<void> {
   byId('rule-version').textContent = RULE_VERSION;
   renderPresetSelect();
   loadPresetById(state.activePresetId);
+  if (!isLocalHost && navigator.onLine && !document.querySelector('script[src="/_vercel/insights/script.js"]')) {
+    const s = document.createElement('script');
+    s.defer = true;
+    s.src = '/_vercel/insights/script.js';
+    document.head.appendChild(s);
+  }
 }
 
 
