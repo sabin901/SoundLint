@@ -271,7 +271,7 @@ audio {width:100%;display:block;height:42px;margin-top:12px}
 .review-columns textarea {font:inherit;color:inherit;border:1px solid #cbd4d1;border-radius:6px;padding:10px;resize:vertical;width:100%}
 #review-list article {padding:16px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 #review-list article h3 {font-size:15px;letter-spacing:-.015em;text-transform:none;color:var(--ink)}
-#review-list article p:last-child {margin-top:8px;white-space:pre-wrap}
+#review-list article p:last-of-type {margin-top:8px;white-space:pre-wrap}
 #reported-symptom {color:var(--warn)}
 
 .guide {max-width:720px}
