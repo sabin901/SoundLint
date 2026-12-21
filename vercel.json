@@ -2,6 +2,9 @@
   "buildCommand": "npm run build",
   "outputDirectory": "public",
   "cleanUrls": true,
+  "rewrites": [
+    { "source": "/googlec58844fba3359ddb.html", "destination": "/api/google-verify" }
+  ],
   "headers": [
     {
       "source": "/(.*)",
