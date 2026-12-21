@@ -30,21 +30,21 @@ For playback ratings of 5, 4, 4, 3 and 4, the total is (100 + 75 + 75 + 50 + 75)
 
 Equal weighting is a transparent starting assumption because we have no listener dataset from which to estimate weights. Treating the five ordered categories as evenly spaced is also an assumption. A 75 means an average rating of 4 out of 5. It does not mean 75% acoustic accuracy. Do not rank products across listeners or treat small score differences as significant until repeatability has been measured.
 
-### Browser session score
+### Route score
 
-Start at 100, subtract each applicable deduction below, and stop at zero. The engine requires an output label, browser sample rate and configured channel count. Coverage lists how many of seven checks were available. Missing optional evidence leaves the score unchanged. A higher score at lower coverage may simply reflect fewer tests.
+Start at 100, subtract each applicable deduction below, and stop at zero. The engine requires an output label, browser sample rate and configured channel count. When the local macOS server can read the default output, use its sample rate and channels for these two checks. Otherwise use the browser graph and label the physical format unverified. Coverage lists how many of seven checks were available. Missing optional evidence leaves the score unchanged. A higher score at lower coverage may simply reflect fewer tests.
 
 | Condition | Deduction | Interpretation |
 |---|---:|---|
 | Sample rate below 44.1 kHz | 35 | Check playback configuration. Sample rate alone cannot establish a Bluetooth codec. |
 | One configured output channel | 25 | Stereo test limitation. Mono may be intentional. |
-| Active mic appears to share a headset | 20 | Possible call-mode switch. Compare with a separate input. |
+| Active mic appears to share a headset | 20 | Possible call-mode switch. Waive this deduction if the Mac snapshot already shows low rate or mono. |
 | Reported output latency over 250 ms | 10 | Possible problem for interactive use. [MDN describes output latency as an estimate](https://developer.mozilla.org/en-US/docs/Web/API/AudioContext/outputLatency). |
-| Maximum audio clock drift over 25 ms | 10 | Browser scheduling or system load can contribute. Repeat before drawing conclusions. |
+| Maximum audio clock drift over 25 ms twice | 10 | Allow 200 ms for startup. Retry an elevated window and mark a transient spike unmeasured. |
 | More than five clipped samples, a detected tonal peak above 18 dB over the median, DC offset above 0.03, or hum above −40 dBFS | 10 once | Inspect the input, room and signal processing. A short sample cannot isolate the cause. |
 | Otherwise, mic level above −35 dBFS | 5 | Speech during a quiet-room test can trigger this warning. |
 
-A 48 kHz stereo run with 280 ms reported latency and 32 ms clock drift, with no other flags, scores **80**. The thresholds and penalties are local heuristics. The mic and sample-rate conditions can reflect the same underlying mode switch. This is why the number should never be read as a probability of failure. The seventh coverage check is the output identity. Without it the score is withheld. A BLE scan stays independent because the selected accessory can differ from the playback route.
+A 48 kHz stereo run with 280 ms reported latency and repeated 32 ms clock drift, with no other flags, scores **80**. The thresholds and penalties are local heuristics. The mic and sample-rate conditions can reflect the same underlying mode switch. This is why the number should never be read as a probability of failure. The seventh coverage check is the output identity. Without it the score is withheld. A BLE scan stays independent because the selected accessory can differ from the playback route.
 
 ## What a formal evaluation would add
 

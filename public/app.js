@@ -1200,7 +1200,7 @@ function renderHistory() {
     const items = filterSelect.value === 'all'
         ? state.history
         : state.history.filter((h) => (h.outputLabel || h.profileName) === filterSelect.value);
-    const current = state.history.filter(h => h.deviceKey === state.lastReport?.deviceKey && h.ruleVersion === RULE_VERSION);
+    const current = state.history.filter(h => h.deviceKey === state.lastReport?.deviceKey && h.ruleVersion === RULE_VERSION && h.metrics?.formatSource === state.lastReport?.metrics.formatSource);
     const headCount = current[0]?.coverage.measuredCount;
     renderSparkline(headCount === undefined ? [] : current.filter(h => h.coverage.measuredCount === headCount));
     const listEl = byId('history-list');
@@ -1224,7 +1224,7 @@ function renderHistory() {
         title.textContent = h.outputLabel || h.profileName;
         const meta = document.createElement('p');
         const sr = h.metrics?.sampleRate ? `${h.metrics.sampleRate} Hz` : 'SR —';
-        meta.textContent = `${new Date(h.timestamp).toLocaleString()} · ${sr} · ${h.coverage.measuredCount}/${h.coverage.totalMeasurable} probes${h.ruleVersion === RULE_VERSION ? '' : ' · Earlier scoring rules'}`;
+        meta.textContent = `${new Date(h.timestamp).toLocaleString()} · ${h.metrics?.formatSource ?? "Browser"} · ${sr} · ${h.coverage.measuredCount}/${h.coverage.totalMeasurable} probes${h.ruleVersion === RULE_VERSION ? '' : ' · Earlier scoring rules'}`;
         main.append(title, meta);
         if (h.changes && h.changes.length > 0) {
             const ch = document.createElement('div');

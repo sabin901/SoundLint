@@ -480,3 +480,38 @@ test('right playback noise during calls and loud bass do not imply a defective m
   assert.match(verdict.evidence.join(' '), /right.*high volume/);
   assert.match(verdict.summary, /separate microphone/);
 });
+
+test('hosted reviews reject other origins, validate input and share only public fields', async t => {
+  const { default: handler } = await import('../api/reviews.js');
+  const env = { ...process.env, UPSTASH_REDIS_REST_URL: 'https://example.test', UPSTASH_REDIS_REST_TOKEN: 'fixture' };
+  const original = process.env;
+  process.env = env;
+  t.after(() => { process.env = original; });
+  let saved;
+  let count = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://example.test/multi-exec');
+    const [command] = JSON.parse(options.body);
+    if (command[0] === 'INCR') return Response.json([{result: ++count}, {result: 1}]);
+    if (command[0] === 'LPUSH') {
+      saved = command[2];
+      return Response.json([{result: 1}, {result: 'OK'}]);
+    }
+    return Response.json([{result: [saved]}]);
+  });
+  const headers = { host: 'site.test', origin: 'https://site.test', 'content-type': 'application/json' };
+  const body = { guest: 'Lee', device: 'Buds', rating: 4, body: 'Comfortable for calls', privateLabel: 'excluded' };
+  const res = { setHeader() {}, status(n) { this.code = n; return this; }, end() {}, json(data) { this.data = data; } };
+  await handler({ method: 'POST', headers: {...headers, origin: 'https://other.test'}, body }, res);
+  assert.equal(res.code, 403);
+  await handler({ method: 'POST', headers, body: { ...body, rating: -1 } }, res);
+  assert.equal(res.code, 400);
+  await handler({ method: 'POST', headers, body }, res);
+  assert.equal(res.code, 201);
+  await handler({ method: 'GET', headers }, res);
+  assert.equal(res.data[0].guest, 'Lee');
+  assert.equal(res.data[0].privateLabel, undefined);
+  count = 5;
+  await handler({ method: 'POST', headers, body }, res);
+  assert.equal(res.code, 429);
+});

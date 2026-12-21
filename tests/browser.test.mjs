@@ -12,7 +12,7 @@ test('Chrome playback, routing, diagnostics, persistence and offline shell', asy
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = 'http://127.0.0.1:' + server.address().port;
   t.after(async () => {
-    await new Promise(resolve => server.close(resolve));
+    await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
     await rm(dir, { recursive: true, force: true });
   });
   const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio', '--use-fake-device-for-media-stream'] });
@@ -214,6 +214,26 @@ test('Chrome playback, routing, diagnostics, persistence and offline shell', asy
     await page.click('#tab-dashboard');
     assert.equal(await page.evaluate(() => window.micTrack.readyState), 'ended');
     assert.deepEqual(errors, []);
+  });
+
+  await t.test('default macOS snapshot during another app’s call overrides browser stereo', async t => {
+    const page = await browser.newPage({serviceWorkers: 'block'});
+    t.after(() => page.close());
+    await page.addInitScript(() => {
+      navigator.mediaDevices.enumerateDevices = async () => [
+        {deviceId: 'default', kind: 'audiooutput', label: 'AirPods (Bluetooth)', groupId: 'test'}
+      ];
+    });
+    await page.route('**/api/default-output', route => route.fulfill({
+      json: { rate: 24000, channels: 1, family: 'airpods pro' }
+    }));
+    await page.goto(base);
+    await page.waitForSelector('.finding-row');
+    await page.click('#btn-dash-diagnose');
+    await page.waitForFunction(() => document.querySelector('#vital-sr').textContent === '24000 Hz', null, {timeout: 5000});
+    assert.match(await page.textContent('#format-source'), /macOS/);
+    assert.equal(await page.textContent('#device-profile-name'), 'Apple AirPods Pro');
+    assert.ok(Number(await page.textContent('#health-score-val')) <= 40);
   });
 
   await t.test('guest publication across browsers, text safety and mobile layout', async t => {

@@ -735,6 +735,7 @@ export function diffDiagnosticReports(prev, curr) {
   const changes = [];
   const pm = prev.metrics || {};
   const cm = curr.metrics || {};
+  if (pm.formatSource !== cm.formatSource) return [];
 
   if (typeof pm.sampleRate === 'number' && typeof cm.sampleRate === 'number' && pm.sampleRate !== cm.sampleRate) {
     const dir = cm.sampleRate < pm.sampleRate ? 'dropped' : 'increased';
