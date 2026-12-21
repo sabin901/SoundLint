@@ -1,8 +1,10 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "public",
-  "cleanUrls": true,
+  "cleanUrls": false,
   "rewrites": [
+    { "source": "/airpods-static-one-side", "destination": "/airpods-static-one-side.html" },
+    { "source": "/bluetooth-muffled-on-calls", "destination": "/bluetooth-muffled-on-calls.html" },
     { "source": "/googlec58844fba3359ddb.html", "destination": "/api/google-verify" }
   ],
   "headers": [
