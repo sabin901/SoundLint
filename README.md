@@ -6,7 +6,7 @@ SoundLint checks the audio route used by this page, helps compare left and right
 
 ## Run locally
 
-With Node.js 20 or later, run `npm start` and open [SoundLint](http://localhost:4173). The compiled files are included. The server listens on the local loopback interface.
+With Node.js 20 or later, run `npm start` The compiled files are included. The server listens on the local loopback interface.
 
 1. Pair your headset in system settings. In **Device setup**, choose **Allow mic and show names** if Chrome hides device labels. This runs a brief microphone check and releases the input.
 2. In **Diagnostics**, select the output where supported. Otherwise use your system default. **Run checks** checks playback. **Test microphone** also samples the input, so use a quiet room.
