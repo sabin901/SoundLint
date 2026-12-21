@@ -47,6 +47,8 @@ export const state = {
     balanceRightNode: null,
     balanceMergerNode: null,
     limiterNode: null,
+    eqPathGain: null,
+    bypassPathGain: null,
     analyserNode: null,
     mediaSourceNode: null,
     activeTestStop: null,

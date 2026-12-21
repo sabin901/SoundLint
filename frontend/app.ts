@@ -20,8 +20,10 @@ import {
   BUILTIN_PRESETS,
   EQ_BANDS,
   RULE_VERSION,
+  classifyFault,
   diagnoseSession,
   diffDiagnosticReports,
+  formatTextSummary,
   matchDeviceProfile,
   parseAutoEqTxt,
   validatePresetInput
@@ -30,6 +32,7 @@ import { setupListening } from './listening.js';
 import { measureClockJitter, measureMicArtifacts } from './probes.js';
 import {
   buildExportReport,
+  getObservations,
   renderConnectCapabilities,
   renderDashboard,
   renderDiagnosis,
@@ -148,7 +151,8 @@ async function detectAndDiagnose(action: 'preview' | 'measure' | 'mic' | 'switch
     const outputLabel = (output?.label ?? '').replace(/^Default\s*-\s*/i, '');
     const inputLabel = (track?.label || input?.label || '').replace(/^Default\s*-\s*/i, '');
     const choices = outputs.filter(o => o.deviceId && o.deviceId !== 'default' && o.label);
-    const routable = typeof (ctx ?? window.AudioContext?.prototype as RoutedContext)?.setSinkId === 'function';
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const routable = typeof ((ctx ?? AudioCtx?.prototype) as RoutedContext | undefined)?.setSinkId === 'function';
     byId('sink-switcher-row').hidden = !routable || choices.length === 0;
     select.replaceChildren(new Option('System default', ''), ...choices.map(o => new Option(o.label, o.deviceId)));
     select.value = ctx?.sinkId || '';
@@ -363,7 +367,7 @@ async function runDiagnosis(payload: Record<string, unknown>, save: boolean, id:
 
 async function loadHistory(): Promise<void> {
   if (!state.backendOnline) {
-    state.history = readLocalArray<HistorySnapshot>(LS_HISTORY_KEY);
+    state.history = readLocalArray<HistorySnapshot>(LS_HISTORY_KEY).filter(isValidSnapshot);
     renderHistory();
     return;
   }
@@ -418,6 +422,33 @@ function exportEqualizerApo(): void {
   byId('eq-status').textContent = 'Exported soundlint-eq-preset.txt (Equalizer APO / Peace / AutoEq).';
 }
 
+function isValidPreset(p: unknown): p is Preset {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
+  const row = p as Partial<Preset>;
+  return (
+    typeof row.id === 'string' &&
+    typeof row.name === 'string' &&
+    typeof row.preampDb === 'number' &&
+    Array.isArray(row.gainsDb) &&
+    row.gainsDb.length === EQ_BANDS.length &&
+    row.gainsDb.every(v => typeof v === 'number' && Number.isFinite(v))
+  );
+}
+
+function isValidSnapshot(h: unknown): h is HistorySnapshot {
+  if (!h || typeof h !== 'object' || Array.isArray(h)) return false;
+  const row = h as Partial<HistorySnapshot>;
+  return (
+    typeof row.id === 'string' &&
+    typeof row.timestamp === 'string' &&
+    typeof row.deviceKey === 'string' &&
+    typeof row.profileName === 'string' &&
+    typeof row.score === 'number' &&
+    typeof row.overall === 'string' &&
+    Boolean(row.coverage && typeof row.coverage.measuredCount === 'number')
+  );
+}
+
 async function initBackend(): Promise<void> {
   const isLocalHost = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
   if (isLocalHost) {
@@ -440,8 +471,8 @@ async function initBackend(): Promise<void> {
   }
   state.backendOnline = false;
   state.eqBands = [...EQ_BANDS];
-  state.presets = [...BUILTIN_PRESETS, ...readLocalArray<Preset>(LS_PRESETS_KEY)];
-  state.history = readLocalArray<HistorySnapshot>(LS_HISTORY_KEY);
+  state.presets = [...BUILTIN_PRESETS, ...readLocalArray<Preset>(LS_PRESETS_KEY).filter(isValidPreset)];
+  state.history = readLocalArray<HistorySnapshot>(LS_HISTORY_KEY).filter(isValidSnapshot);
   setPill(byId('backend-badge'), 'Browser storage', 'ok');
   byId('rule-version').textContent = RULE_VERSION;
   renderPresetSelect();
@@ -545,6 +576,17 @@ function wireEvents(): void {
     renderEqSliders();
     applyEqToGraph();
     byId('eq-status').textContent = `Imported ${parsed.value.filtersMapped} filter(s) from ${file.name}. Approximation on 10 fixed bands. Filter widths and shapes may differ.`;
+  });
+
+  byId('btn-copy-summary').addEventListener('click', async () => {
+    const verdict = classifyFault(state.lastReport, getObservations());
+    const text = formatTextSummary(state.lastReport, verdict);
+    try {
+      await navigator.clipboard.writeText(text);
+      byId('device-note').textContent = 'Copied summary without personal device names.';
+    } catch {
+      byId('device-note').textContent = 'Clipboard permission denied.';
+    }
   });
 
   byId('btn-copy-receipt').addEventListener('click', async () => {

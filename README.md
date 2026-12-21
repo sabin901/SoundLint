@@ -6,7 +6,7 @@ SoundLint checks the audio route used by this page, helps compare left and right
 
 ## Run locally
 
-With Node.js 20 or later, run `npm start` The compiled files are included. The server listens on the local loopback interface.
+With Node.js 20 or later, run `npm start` and open [SoundLint](http://localhost:4173). The compiled files are included. The server listens on the local loopback interface.
 
 1. Pair your headset in system settings. In **Device setup**, choose **Allow mic and show names** if Chrome hides device labels. This runs a brief microphone check and releases the input.
 2. In **Diagnostics**, select the output where supported. Otherwise use your system default. **Run checks** checks playback. **Test microphone** also samples the input, so use a quiet room.
@@ -48,7 +48,11 @@ Open **Reviews**, join with a nickname, enter a model, rate it and publish. Gues
 
 - Local Node mode saves posts to the ignored file `data/reviews.json`. This server is loopback only.
 - For Vercel, deploy the full repository including `api/reviews.js`. Connect Upstash for Redis through the Vercel Marketplace with the default `KV_REST_API_URL` and `KV_REST_API_TOKEN` names, or manually set server environment variables `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` for an [Upstash Redis database](https://upstash.com/docs/redis/features/restapi) and redeploy. The function uses the list `idiagnose:reviews` and a five-post limit per IP per minute. Do not put tokens in the frontend. Test publishing and reading from two different browsers after deployment.
-- Static files alone support offline audio checks. Shared publication requires the API. Guests can choose duplicate names. For a public classroom rollout, establish a moderation and removal process before inviting students.
+- Static files alone support offline audio checks. Shared publication requires the API. Guests can choose duplicate names. Each author gets a private removal receipt in tab storage until sign-out or tab close. Readers can report posts. Reports enter a private queue and do not hide content automatically.
+
+### Review moderation
+
+Only trusted operators with the Redis write credentials should run these commands. Set the same Redis environment variables in a private shell. Never paste credentials into the site or commit them. Run `node scripts/moderate.mjs` to list reported posts, then `node scripts/moderate.mjs dismiss ID` to clear a report or `node scripts/moderate.mjs remove ID` to permanently remove that review. Replace ID with the exact review ID. Check the queue regularly. Up to 200 distinct reports are retained. The local loopback server instead flags reported entries in `data/reviews.json`.
 
 ## Development
 

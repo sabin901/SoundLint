@@ -1,7 +1,9 @@
-const CACHE_NAME = 'soundlint-v3';
+const CACHE_NAME = 'soundlint-v4';
 const SHELL_ASSETS = [
   '/',
   '/styles.css',
+  '/airpods-static-one-side',
+  '/bluetooth-muffled-on-calls',
   '/app.js',
   '/state.js',
   '/audio.js',

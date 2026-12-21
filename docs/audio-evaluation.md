@@ -38,7 +38,7 @@ Start at 100, subtract each applicable deduction below, and stop at zero. The en
 |---|---:|---|
 | Sample rate below 44.1 kHz | 35 | Check playback configuration. Sample rate alone cannot establish a Bluetooth codec. |
 | One configured output channel | 25 | Stereo test limitation. Mono may be intentional. |
-| Active mic appears to share a headset | 20 | Possible call-mode switch. Waive this deduction if the Mac snapshot already shows low rate or mono. |
+| Active mic appears to share a headset | 20 | Possible call-mode switch. Waive this deduction when the measured output is below 44.1 kHz or mono, regardless of format source. |
 | Reported output latency over 250 ms | 10 | Possible problem for interactive use. [MDN describes output latency as an estimate](https://developer.mozilla.org/en-US/docs/Web/API/AudioContext/outputLatency). |
 | Maximum audio clock drift over 25 ms twice | 10 | Allow 200 ms for startup. Retry an elevated window and mark a transient spike unmeasured. |
 | More than five clipped samples, a detected tonal peak above 18 dB over the median, DC offset above 0.03, or hum above −40 dBFS | 10 once | Inspect the input, room and signal processing. A short sample cannot isolate the cause. |

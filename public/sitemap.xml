@@ -5,4 +5,6 @@
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
+  <url><loc>https://soundlint.vercel.app/airpods-static-one-side</loc></url>
+  <url><loc>https://soundlint.vercel.app/bluetooth-muffled-on-calls</loc></url>
 </urlset>

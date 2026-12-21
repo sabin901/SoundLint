@@ -1,4 +1,4 @@
-import { makeReview } from './src/reviews.mjs';
+import { publicReviews, reviewAction } from './src/reviews.mjs';
 import { macOutput } from './src/mac-output.mjs';
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -199,22 +199,29 @@ export function createAppServer({
       // --- API routes ---
       if (pathname === '/api/reviews' && req.method === 'GET') {
         const rows = await loadJsonArray(reviewFile);
-        const valid = rows.filter(row =>
-          row && typeof row === 'object' && !Array.isArray(row) &&
-          typeof row.guest === 'string' && typeof row.device === 'string' &&
-          typeof row.body === 'string' && typeof row.created === 'string' &&
-          Number.isInteger(row.rating) && row.rating >= 1 && row.rating <= 5
-        );
-        return sendJson(res, 200, valid);
+        return sendJson(res, 200, publicReviews(rows));
       }
       if (pathname === '/api/reviews' && req.method === 'POST') {
-        const review = makeReview(await readJsonBody(req));
+        const review = reviewAction(await readJsonBody(req));
         if (!review) return sendJson(res, 400, { error: 'Invalid review.' });
-        await reviewQueue(async () => {
-          const previous = await loadJsonArray(reviewFile);
-          await writeJsonAtomic(reviewFile, [review, ...previous].slice(0, 200));
+        return await reviewQueue(async () => {
+          const rows = await loadJsonArray(reviewFile);
+          if (!review.action) {
+            await writeJsonAtomic(reviewFile, [review, ...rows].slice(0, 200));
+            return sendJson(res, 201, review);
+          }
+          const index = rows.findIndex(row => row?.id === review.id);
+          if (index < 0) return sendJson(res, 404, { error: 'Review unavailable.' });
+          if (review.action === 'remove') {
+            if (review.receipt !== rows[index].receipt) return sendJson(res, 403, { error: 'Invalid receipt.' });
+            rows.splice(index, 1);
+          } else {
+            rows[index].reported = true;
+          }
+          await writeJsonAtomic(reviewFile, rows);
+          res.writeHead(204, SECURITY_HEADERS);
+          res.end();
         });
-        return sendJson(res, 201, review);
       }
 
       if (pathname === '/api/default-output' && req.method === 'POST') {
@@ -346,7 +353,8 @@ export function createAppServer({
         return sendJson(res, 405, { ok: false, error: 'Method not allowed.' });
       }
 
-      const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+      const guide = ['/airpods-static-one-side', '/bluetooth-muffled-on-calls'].includes(pathname);
+      const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '') + (guide ? '.html' : '');
       const fullPath = path.resolve(PUBLIC_DIR, relPath);
       if (!fullPath.startsWith(PUBLIC_DIR + path.sep)) {
         return sendJson(res, 403, { ok: false, error: 'Forbidden.' });

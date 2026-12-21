@@ -1,6 +1,5 @@
 // SoundLint Web Audio 10-band EQ graph, true L/R balance, transparent bypass, viewport, tab capture, and acoustic tests.
 import { byId, dbToLinear, formatBalance, formatFreq, setPill, state } from './state.js';
-let limiterConnected = true;
 function setTestStatus(text) {
     byId('test-status').textContent = text;
     const eqStatus = document.getElementById('eq-test-status');
@@ -43,6 +42,11 @@ export function ensureAudioGraph() {
             limiter.ratio.value = 12.0;
             limiter.attack.value = 0.003;
             limiter.release.value = 0.1;
+            // Parallel crossfaded paths allow click-free EQ/limiter bypass with zero lookahead when bypassed.
+            const eqPathGain = ctx.createGain();
+            const bypassPathGain = ctx.createGain();
+            eqPathGain.gain.value = state.eqEnabled ? 1 : 0;
+            bypassPathGain.gain.value = state.eqEnabled ? 0 : 1;
             const analyser = ctx.createAnalyser();
             analyser.fftSize = 2048;
             analyser.smoothingTimeConstant = 0.78;
@@ -58,9 +62,11 @@ export function ensureAudioGraph() {
             balL.connect(merger, 0, 0);
             balR.connect(merger, 0, 1);
             merger.connect(limiter);
-            limiter.connect(analyser);
+            limiter.connect(eqPathGain);
+            eqPathGain.connect(analyser);
+            merger.connect(bypassPathGain);
+            bypassPathGain.connect(analyser);
             analyser.connect(ctx.destination);
-            limiterConnected = true;
             const player = byId('audio-player');
             const mediaSource = ctx.createMediaElementSource(player);
             mediaSource.connect(preamp);
@@ -72,6 +78,8 @@ export function ensureAudioGraph() {
             state.balanceRightNode = balR;
             state.balanceMergerNode = merger;
             state.limiterNode = limiter;
+            state.eqPathGain = eqPathGain;
+            state.bypassPathGain = bypassPathGain;
             state.analyserNode = analyser;
             state.mediaSourceNode = mediaSource;
         }
@@ -92,9 +100,8 @@ export function applyEqToGraph() {
         state.preampNode &&
         state.balanceLeftNode &&
         state.balanceRightNode &&
-        state.balanceMergerNode &&
-        state.limiterNode &&
-        state.analyserNode) {
+        state.eqPathGain &&
+        state.bypassPathGain) {
         const now = state.audioCtx.currentTime;
         state.preampNode.gain.setTargetAtTime(active ? dbToLinear(state.preampDb) : 1.0, now, 0.02);
         state.filters.forEach((f, idx) => {
@@ -107,19 +114,9 @@ export function applyEqToGraph() {
         const rightGain = state.balance < 0 ? Math.max(0, 1 + state.balance) : 1;
         state.balanceLeftNode.gain.setTargetAtTime(leftGain, now, 0.02);
         state.balanceRightNode.gain.setTargetAtTime(rightGain, now, 0.02);
-        // Truly bypass DynamicsCompressorNode when EQ is disabled (no threshold compression or lookahead delay).
-        if (active && !limiterConnected) {
-            state.balanceMergerNode.disconnect();
-            state.balanceMergerNode.connect(state.limiterNode);
-            state.limiterNode.connect(state.analyserNode);
-            limiterConnected = true;
-        }
-        else if (!active && limiterConnected) {
-            state.balanceMergerNode.disconnect();
-            state.limiterNode.disconnect();
-            state.balanceMergerNode.connect(state.analyserNode);
-            limiterConnected = false;
-        }
+        // Crossfade the limiter while the filters return to flat. Both paths keep the chosen balance.
+        state.eqPathGain.gain.setTargetAtTime(active ? 1 : 0, now, 0.008);
+        state.bypassPathGain.gain.setTargetAtTime(active ? 0 : 1, now, 0.008);
     }
     setPill(byId('viewport-mode-pill'), active ? 'EQ enabled' : 'Bypassed', active ? 'ok' : 'warn');
     byId('btn-eq-toggle').setAttribute('aria-pressed', String(active));

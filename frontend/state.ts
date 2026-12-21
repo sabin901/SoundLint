@@ -113,6 +113,8 @@ export interface AppState {
   balanceRightNode: GainNode | null;
   balanceMergerNode: ChannelMergerNode | null;
   limiterNode: DynamicsCompressorNode | null;
+  eqPathGain: GainNode | null;
+  bypassPathGain: GainNode | null;
   analyserNode: AnalyserNode | null;
   mediaSourceNode: MediaElementAudioSourceNode | null;
   activeTestStop: (() => void) | null;
@@ -145,6 +147,8 @@ export const state: AppState = {
   balanceRightNode: null,
   balanceMergerNode: null,
   limiterNode: null,
+  eqPathGain: null,
+  bypassPathGain: null,
   analyserNode: null,
   mediaSourceNode: null,
   activeTestStop: null,

@@ -1091,3 +1091,38 @@ export function listeningScore(profile, ratings = {}) {
     ? groups.reduce((sum, group) => sum + group.score, 0) / groups.length : null;
   return { method: 'Personal listening rubric v1', profile, groups, score };
 }
+
+export function formatTextSummary(report = null, verdict = null) {
+  const lines = ['SoundLint Diagnostic Summary'];
+  if (report?.profile?.name) {
+    // Profile names come from the catalog. OS labels can contain a person's name.
+    lines.push(`Device: ${report.profile.name}`);
+  }
+  if (report) {
+    const scoreText = report.score === null ? 'Incomplete' : `${report.score}/100`;
+    lines.push(`Route score: ${scoreText} (${report.coverage?.measuredCount ?? 0}/${report.coverage?.totalMeasurable ?? 7} checks · rules ${report.ruleVersion})`);
+    const m = report.metrics || {};
+    const specs = [
+      m.formatSource ? `source: ${m.formatSource}` : null,
+      m.sampleRate ? `${m.sampleRate} Hz` : null,
+      m.outputChannels ? `${m.outputChannels} ch` : null,
+      m.outputLatencyMs !== null && m.outputLatencyMs !== undefined ? `output latency ${m.outputLatencyMs} ms` : null,
+      m.clockJitterMs !== null && m.clockJitterMs !== undefined ? `jitter ${m.clockJitterMs} ms` : null,
+      m.micNoiseFloorDb !== null && m.micNoiseFloorDb !== undefined ? `mic ${m.micNoiseFloorDb} dBFS` : null
+    ].filter(Boolean);
+    if (specs.length > 0) lines.push(`Measured: ${specs.join(' · ')}`);
+    const flagged = (report.checks || []).filter(c => c.status === 'warn' || c.status === 'issue');
+    if (flagged.length > 0) {
+      lines.push('', 'Flagged checks:');
+      for (const c of flagged) lines.push(`- ${c.title}: ${c.summary}`);
+    }
+  }
+  if (verdict?.title) {
+    lines.push('', `Triage: ${verdict.title} (${verdict.confidence} confidence)`);
+    if (Array.isArray(verdict.evidence)) {
+      for (const item of verdict.evidence) lines.push(`- ${item}`);
+    }
+  }
+  lines.push('', 'Note: Browser checks cannot directly read proprietary AirPods battery/ANC/in-ear sensors, Classic BT RSSI, or active codec.', 'Checked with SoundLint: https://soundlint.vercel.app/');
+  return lines.join('\n');
+}

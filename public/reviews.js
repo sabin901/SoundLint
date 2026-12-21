@@ -8,6 +8,21 @@ export function setupReviews() {
     const feedback = document.querySelector('#review-feedback');
     const submit = document.querySelector('#publish-review');
     const filter = document.querySelector('#review-filter');
+    const receipts = new Map();
+    const reported = new Set();
+    try {
+        for (const [id, value] of JSON.parse(sessionStorage.getItem('soundlint:receipts') || '[]')) {
+            if (typeof id === 'string' && typeof value === 'string')
+                receipts.set(id, value);
+        }
+    }
+    catch { /* storage unavailable */ }
+    function saveReceipts() {
+        try {
+            sessionStorage.setItem('soundlint:receipts', JSON.stringify([...receipts].slice(-200)));
+        }
+        catch { /* memory only */ }
+    }
     let entries = [];
     let loadError = '';
     let available = true;
@@ -56,6 +71,9 @@ export function setupReviews() {
             localStorage.removeItem('wd:guest');
         }
         catch { /* session only */ }
+        receipts.clear();
+        saveReceipts();
+        render();
         form.reset();
         signUp.reset();
         feedback.textContent = '';
@@ -84,7 +102,40 @@ export function setupReviews() {
             meta.textContent = review.guest + ' · Guest · ' + dateLabel;
             const body = document.createElement('p');
             body.textContent = review.body;
-            item.append(heading, meta, body);
+            const action = document.createElement('button');
+            action.className = 'btn btn-ghost btn-sm';
+            const receipt = receipts.get(review.id);
+            action.textContent = receipt ? 'Remove my review' : reported.has(review.id) ? 'Reported' : 'Report review';
+            action.disabled = reported.has(review.id);
+            action.onclick = async () => {
+                if (!window.confirm(receipt ? 'Remove this review for everyone?' : 'Send this review to the moderator?'))
+                    return;
+                action.disabled = true;
+                try {
+                    const result = await fetch('/api/reviews', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: receipt ? 'remove' : 'report', id: review.id, receipt })
+                    });
+                    if (!result.ok)
+                        throw new Error();
+                    if (receipt) {
+                        version++;
+                        entries = entries.filter(entry => entry.id !== review.id);
+                        receipts.delete(review.id);
+                        saveReceipts();
+                    }
+                    else {
+                        reported.add(review.id);
+                    }
+                    render();
+                    status.textContent = receipt ? 'Review removed.' : 'Reported for moderator review.';
+                }
+                catch {
+                    status.textContent = 'Could not complete this action. Refresh and try again later.';
+                    action.disabled = false;
+                }
+            };
+            item.append(heading, meta, body, action);
             list.append(item);
         }
     }
@@ -110,7 +161,11 @@ export function setupReviews() {
                                 : 'Community reviews are unavailable right now. Your review was not published.';
                 return;
             }
-            const published = await response.json();
+            const { receipt, ...published } = await response.json();
+            if (receipt && guest === review.guest) {
+                receipts.set(published.id, receipt);
+                saveReceipts();
+            }
             version++;
             loadError = '';
             entries = [published, ...entries].slice(0, 200);

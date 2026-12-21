@@ -74,7 +74,7 @@
         <p>The app starts at 100 and subtracts the points below, stopping at zero. A named output, sample rate and channel count are required. Only measured conditions can deduct points.</p>
         <ul class="clean-list" id="deductions"></ul>
         <details><summary>Thresholds and limits</summary>
-        <p>These are SoundLint troubleshooting rules for stereo playback. Sample rate below 44.1 kHz costs 35 points, mono 25, possible headset call mode 20 (waived when macOS already shows low rate or mono), reported output latency above 250 ms 10, and clock drift above 25 ms on two samples 10. An intentionally mono speaker can work correctly despite this deduction.</p>
+        <p>These are SoundLint troubleshooting rules for stereo playback. Sample rate below 44.1 kHz costs 35 points, mono 25, possible headset call mode 20 (waived if the measured rate is below 44.1 kHz or the output is mono), reported output latency above 250 ms 10, and clock drift above 25 ms on two samples 10. An intentionally mono speaker can work correctly despite this deduction.</p>
         <p>The mic loses 10 points once for more than 5 clipped samples, a tonal spike above 18 dB relative to the median, DC offset above 0.03 or hum above −40 dBFS. Otherwise a level above −35 dBFS costs 5. Room noise and speech can affect this check. A silent input is marked unmeasured.</p>
         <p>Coverage counts device identification, sample rate, channels, input routing, latency, mic signal and clock drift. Bluetooth accessory scans and profile notes never change the score.</p></details>
       </section>
@@ -173,6 +173,7 @@
           <button id="btn-ble" class="btn" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#bt"/></svg>Scan Bluetooth LE</button>
           <button id="btn-print-receipt" class="btn btn-ghost" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#print"/></svg>Print / PDF</button>
           <button id="btn-download-receipt" class="btn btn-ghost" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#download"/></svg>Download JSON</button>
+          <button title="Omits personal device labels. JSON reports include them." id="btn-copy-summary" class="btn btn-ghost" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#copy"/></svg>Copy summary</button>
           <button id="btn-copy-receipt" class="btn btn-ghost" type="button"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="/icons.svg#copy"/></svg>Copy JSON</button>
         </div>
 
@@ -183,6 +184,7 @@
           </label>
         </div>
 
+        <p class="hint">Copy summary omits personal device labels. Check the full JSON report for names before sharing.</p>
         <p id="device-note" class="hint" role="status"></p>
         <div id="diag-changes" class="changes-strip" role="status" hidden></div>
       </div>
@@ -510,7 +512,7 @@
       <div class="two-col review-columns">
         <div class="section">
           <h2>Write a review</h2>
-          <p class="muted">Guest names are public and unverified. Use a nickname. Only your display name, model, rating and review will be shared with a timestamp.</p>
+          <p class="muted">Guest names are public and unverified. Use a nickname. Only your display name, model, rating and review will be shared with a timestamp. You can remove your posts in this tab until you sign out or close it.</p>
           <form id="guest-form" class="save-form">
             <label class="field">Guest display name<input type="text" id="guest-name" required minlength="2" maxlength="32" autocomplete="nickname"></label>
             <button class="btn btn-primary">Join as guest</button>
@@ -535,7 +537,7 @@
   </main>
 
   <footer class="footer">
-    <span>SoundLint / Audio diagnostics</span>
+    <span>SoundLint · <a href="/airpods-static-one-side">Static on one side guide</a> · <a href="/bluetooth-muffled-on-calls">Muffled call audio guide</a></span>
     <span>Diagnostic rules <strong id="rule-version">—</strong></span>
   </footer>
 

@@ -273,3 +273,10 @@ audio {width:100%;display:block;height:42px;margin-top:12px}
 #review-list article h3 {font-size:15px;letter-spacing:-.015em;text-transform:none;color:var(--ink)}
 #review-list article p:last-child {margin-top:8px;white-space:pre-wrap}
 #reported-symptom {color:var(--warn)}
+
+.guide {max-width:720px}
+.guide .brand,.guide .btn {text-decoration:none}
+.guide article {margin:24px 0;display:grid;gap:24px;padding:clamp(20px,5vw,44px)}
+.guide section {border-top:1px solid var(--line);padding-top:20px}
+.guide p {margin-top:8px;font-size:16px;line-height:1.65}
+.guide .btn-group {gap:16px}

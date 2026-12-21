@@ -1,10 +1,10 @@
 // SoundLint — strict TypeScript application orchestrator.
 // Dual-mode: uses /api/* locally when available, or private browser localStorage + shared engine.mjs when deployed statically.
 import { applyEqToGraph, connectMusicTab, drawViewport, ensureAudioGraph, nudgeBalance, runBalanceRefTone, runChannelTone, runPhaseTest, runPinkNoise, runSweepTest, stopAcousticTest, stopSpectrumLoop, syncSpectrumLoopState } from './audio.js';
-import { BUILTIN_PRESETS, EQ_BANDS, RULE_VERSION, diagnoseSession, diffDiagnosticReports, matchDeviceProfile, parseAutoEqTxt, validatePresetInput } from './engine.mjs';
+import { BUILTIN_PRESETS, EQ_BANDS, RULE_VERSION, classifyFault, diagnoseSession, diffDiagnosticReports, formatTextSummary, matchDeviceProfile, parseAutoEqTxt, validatePresetInput } from './engine.mjs';
 import { setupListening } from './listening.js';
 import { measureClockJitter, measureMicArtifacts } from './probes.js';
-import { buildExportReport, renderConnectCapabilities, renderDashboard, renderDiagnosis, renderEqSliders, renderFaultVerdict, renderHistory, renderPresetSelect } from './render.js';
+import { buildExportReport, getObservations, renderConnectCapabilities, renderDashboard, renderDiagnosis, renderEqSliders, renderFaultVerdict, renderHistory, renderPresetSelect } from './render.js';
 import { setupReviews } from './reviews.js';
 import { LS_HISTORY_KEY, LS_PRESETS_KEY, MAX_CUSTOM_PRESETS, MAX_LOCAL_HISTORY, byId, formatBalance, formatDb, readJsonSafe, readLocalArray, setPill, state, writeLocalArray } from './state.js';
 function switchView(view) {
@@ -98,7 +98,8 @@ async function detectAndDiagnose(action = 'preview') {
         const outputLabel = (output?.label ?? '').replace(/^Default\s*-\s*/i, '');
         const inputLabel = (track?.label || input?.label || '').replace(/^Default\s*-\s*/i, '');
         const choices = outputs.filter(o => o.deviceId && o.deviceId !== 'default' && o.label);
-        const routable = typeof (ctx ?? window.AudioContext?.prototype)?.setSinkId === 'function';
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const routable = typeof (ctx ?? AudioCtx?.prototype)?.setSinkId === 'function';
         byId('sink-switcher-row').hidden = !routable || choices.length === 0;
         select.replaceChildren(new Option('System default', ''), ...choices.map(o => new Option(o.label, o.deviceId)));
         select.value = ctx?.sinkId || '';
@@ -322,7 +323,7 @@ async function runDiagnosis(payload, save, id) {
 }
 async function loadHistory() {
     if (!state.backendOnline) {
-        state.history = readLocalArray(LS_HISTORY_KEY);
+        state.history = readLocalArray(LS_HISTORY_KEY).filter(isValidSnapshot);
         renderHistory();
         return;
     }
@@ -376,6 +377,29 @@ function exportEqualizerApo() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     byId('eq-status').textContent = 'Exported soundlint-eq-preset.txt (Equalizer APO / Peace / AutoEq).';
 }
+function isValidPreset(p) {
+    if (!p || typeof p !== 'object' || Array.isArray(p))
+        return false;
+    const row = p;
+    return (typeof row.id === 'string' &&
+        typeof row.name === 'string' &&
+        typeof row.preampDb === 'number' &&
+        Array.isArray(row.gainsDb) &&
+        row.gainsDb.length === EQ_BANDS.length &&
+        row.gainsDb.every(v => typeof v === 'number' && Number.isFinite(v)));
+}
+function isValidSnapshot(h) {
+    if (!h || typeof h !== 'object' || Array.isArray(h))
+        return false;
+    const row = h;
+    return (typeof row.id === 'string' &&
+        typeof row.timestamp === 'string' &&
+        typeof row.deviceKey === 'string' &&
+        typeof row.profileName === 'string' &&
+        typeof row.score === 'number' &&
+        typeof row.overall === 'string' &&
+        Boolean(row.coverage && typeof row.coverage.measuredCount === 'number'));
+}
 async function initBackend() {
     const isLocalHost = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
     if (isLocalHost) {
@@ -400,8 +424,8 @@ async function initBackend() {
     }
     state.backendOnline = false;
     state.eqBands = [...EQ_BANDS];
-    state.presets = [...BUILTIN_PRESETS, ...readLocalArray(LS_PRESETS_KEY)];
-    state.history = readLocalArray(LS_HISTORY_KEY);
+    state.presets = [...BUILTIN_PRESETS, ...readLocalArray(LS_PRESETS_KEY).filter(isValidPreset)];
+    state.history = readLocalArray(LS_HISTORY_KEY).filter(isValidSnapshot);
     setPill(byId('backend-badge'), 'Browser storage', 'ok');
     byId('rule-version').textContent = RULE_VERSION;
     renderPresetSelect();
@@ -499,6 +523,17 @@ function wireEvents() {
         renderEqSliders();
         applyEqToGraph();
         byId('eq-status').textContent = `Imported ${parsed.value.filtersMapped} filter(s) from ${file.name}. Approximation on 10 fixed bands. Filter widths and shapes may differ.`;
+    });
+    byId('btn-copy-summary').addEventListener('click', async () => {
+        const verdict = classifyFault(state.lastReport, getObservations());
+        const text = formatTextSummary(state.lastReport, verdict);
+        try {
+            await navigator.clipboard.writeText(text);
+            byId('device-note').textContent = 'Copied summary without personal device names.';
+        }
+        catch {
+            byId('device-note').textContent = 'Clipboard permission denied.';
+        }
     });
     byId('btn-copy-receipt').addEventListener('click', async () => {
         const exported = buildExportReport();

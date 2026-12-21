@@ -124,3 +124,8 @@ export function listeningScore(profile: string, ratings: Record<string, number>)
 };
 
 export function matchDeviceProfile(label?: string): EngineProfile;
+
+export function formatTextSummary(
+  report: EngineDiagnosticReport | null,
+  verdict: { title: string; confidence: 'low' | 'medium' | 'high'; evidence: string[] } | null
+): string;

@@ -238,6 +238,14 @@ test('Chrome playback, routing, diagnostics, persistence and offline shell', asy
     assert.match(await page.textContent('#format-source'), /macOS/);
     assert.equal(await page.textContent('#device-profile-name'), 'Apple AirPods Pro');
     assert.ok(Number(await page.textContent('#health-score-val')) <= 40);
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async text => { window.summary = text; } }
+    }));
+    await page.click('#tab-diagnose');
+    await page.click('#btn-copy-summary');
+    const text = await page.evaluate(() => window.summary);
+    assert.match(text, /24000 Hz/);
+    assert.doesNotMatch(text, /AirPods \(Bluetooth\)/);
   });
 
   await t.test('guest publication across browsers, text safety and mobile layout', async t => {
@@ -258,18 +266,41 @@ test('Chrome playback, routing, diagnostics, persistence and offline shell', asy
     await guest.reload();
     await guest.click('#tab-reviews');
     assert.equal(await guest.textContent('#review-author'), 'Listener');
-    await guest.click('#guest-leave');
-    assert.equal(await guest.isVisible('#guest-form'), true);
+    await guest.getByText('Remove my review').waitFor();
     await reader.goto(base);
     await reader.click('#tab-reviews');
     await reader.waitForSelector('#review-list article');
     assert.equal(await reader.isVisible('#guest-form'), true);
     assert.match(await reader.textContent('#review-list'), /Studio buds · 4\/5.*Listener.*<strong>/);
     assert.equal(await reader.locator('#review-list strong').count(), 0);
+    reader.once('dialog', dialog => dialog.accept());
+    await reader.getByText('Report review').click();
+    await reader.getByText('Reported for moderator review.').waitFor({timeout: 5000});
+    guest.once('dialog', dialog => dialog.accept());
+    await guest.getByText('Remove my review').click();
+    await guest.getByText('Review removed.').waitFor();
+    await guest.click('#guest-leave');
+    assert.equal(await guest.isVisible('#guest-form'), true);
     await reader.fill('#review-filter', 'Other model');
     assert.equal(await reader.locator('#review-list article').count(), 0);
     const invalid = await reader.request.post(base + '/api/reviews', { data: { rating: 9 } });
     assert.equal(invalid.status(), 400);
+    assert.deepEqual(await (await reader.request.get(base + '/api/reviews')).json(), []);
+  });
+
+  await t.test('both troubleshooting guides open on mobile and link home', async t => {
+    const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+    t.after(() => page.close());
+    await page.goto(base);
+    const links = await page.locator('footer a').evaluateAll(nodes => nodes.map(a => a.href));
+    assert.equal(links.length, 2);
+    for (const url of links) {
+      assert.equal((await page.goto(url)).status(), 200);
+      assert.equal(await page.locator('article section').count(), 3);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+      await page.getByText('Open SoundLint').click();
+      await page.waitForSelector('#tab-diagnose', {timeout: 4000});
+    }
   });
 
   await t.test('Chrome tab audio reaches the 125 Hz filter and releases on exit', async t => {
@@ -347,6 +378,9 @@ test('Chrome playback, routing, diagnostics, persistence and offline shell', asy
     assert.equal(await page.locator('.criterion').count(), 5);
     assert.ok(await page.evaluate(async () => (await fetch('/icons.svg')).ok));
     assert.ok(await page.evaluate(async () => (await fetch('/mic-processor.js')).ok));
+    for (const slug of ['/airpods-static-one-side', '/bluetooth-muffled-on-calls']) {
+      assert.ok(await page.evaluate(async path => (await fetch(path)).ok, slug));
+    }
   });
 
   await t.test('mic worklet loads under CSP and catches impulse glitches on offline and live contexts', async t => {

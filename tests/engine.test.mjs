@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import {
-  EQ_BANDS, LISTENING_PROFILES, listeningScore,
+  EQ_BANDS, LISTENING_PROFILES, listeningScore, formatTextSummary,
   RULE_VERSION,
   classifyFault,
   diagnoseSession,
@@ -510,9 +510,18 @@ test('hosted reviews reject other origins, validate input and share only public 
   assert.equal(res.code, 400);
   await handler({ method: 'POST', headers, body }, res);
   assert.equal(res.code, 201);
+  const { id, receipt } = res.data;
+  assert.ok(receipt);
   await handler({ method: 'GET', headers }, res);
   assert.equal(res.data[0].guest, 'Lee');
   assert.equal(res.data[0].privateLabel, undefined);
+  assert.equal(res.data[0].receipt, undefined);
+  await handler({ method: 'POST', headers, body: { id, action: 'remove', receipt: 'a'.repeat(36) } }, res);
+  assert.equal(res.code, 403);
+  await handler({ method: 'POST', headers, body: { id, action: 'report' } }, res);
+  assert.equal(res.code, 204);
+  await handler({ method: 'POST', headers, body: { id, action: 'remove', receipt } }, res);
+  assert.equal(res.code, 204);
   env.KV_REST_API_URL = env.UPSTASH_REDIS_REST_URL;
   env.KV_REST_API_TOKEN = env.UPSTASH_REDIS_REST_TOKEN;
   delete env.UPSTASH_REDIS_REST_URL;
@@ -716,4 +725,16 @@ test('local server rejects cross-port localhost CSRF and flushes 413 JSON cleanl
     body: JSON.stringify({ pad: 'x'.repeat(20 * 1024) })
   });
   assert.equal(big.status, 413);
+});
+
+test('shareable summary omits both personalized labels and call risk never stacks on mono or low rate', () => {
+  const input = { outputLabel: "Sam's AirPods Pro", inputLabel: "Pat's AirPods", micActive: true,
+    outputGroupId: 'secret-group', inputGroupId: 'secret-group' };
+  for (const [sampleRate, outputChannels, score] of [[48000,2,80], [48000,1,75], [24000,2,65], [24000,1,40]]) {
+    const report = diagnoseSession({ ...input, sampleRate, outputChannels });
+    assert.equal(report.score, score);
+    const summary = formatTextSummary(report, classifyFault(report, { callSide: 'right' }));
+    assert.match(summary, /AirPods Pro/);
+    assert.doesNotMatch(summary, /Sam|Pat's|secret-group/);
+  }
 });
