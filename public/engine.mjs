@@ -418,6 +418,9 @@ export function diagnoseSession(input = {}, { now = new Date() } = {}) {
   const micClipCount = boundedNumber(safe.micClipCount, 0, 100000);
   const micWhistleDb = boundedNumber(safe.micWhistleDb, 0, 100);
   const micWhistleHz = boundedNumber(safe.micWhistleHz, 20, 24000);
+  const rawGlitch = boundedNumber(safe.micGlitchCount, 0, 100000);
+  const micGlitchCount = rawGlitch !== null && Number.isInteger(rawGlitch) ? rawGlitch : null;
+  const micCaptureMode = safe.micCaptureMode === 'worklet' ? 'worklet' : safe.micCaptureMode === 'analyser' ? 'analyser' : null;
   const clockJitterMs = boundedNumber(safe.clockJitterMs, 0, 2000);
   const profile = matchDeviceProfile(outputLabel);
   if (native && profile.id === 'airpods-unspecified' && ['airpods pro', 'airpods max'].includes(safe.macOutput.family)) {
@@ -581,12 +584,18 @@ export function diagnoseSession(input = {}, { now = new Date() } = {}) {
       hum ? `50/60 Hz hum (${round(micHumDb, 1)} dBFS)` : null
     ].filter(Boolean);
 
+    const glitchNote = micCaptureMode === 'worklet' && micGlitchCount !== null && micGlitchCount > 0
+      ? ` ${micGlitchCount} impulse spike${micGlitchCount === 1 ? '' : 's'} detected (possible crackle/dropout; ungraded).`
+      : '';
+    const micMeasured = micCaptureMode ? { measured: { captureMode: micCaptureMode, glitchCount: micGlitchCount } } : {};
+
     if (flags.length > 0) {
       checks.push({
         id: 'mic-quality',
         title: 'Microphone signal',
         status: 'warn',
-        summary: `Sample level ${round(micNoiseFloorDb, 1)} dBFS — flagged ${flags.join(', ')}.`
+        summary: `Sample level ${round(micNoiseFloorDb, 1)} dBFS — flagged ${flags.join(', ')}.${glitchNote}`,
+        ...micMeasured
       });
       deduct('mic-quality', 10, `Mic anomaly: ${flags[0]}`);
     } else if (noisy) {
@@ -594,7 +603,8 @@ export function diagnoseSession(input = {}, { now = new Date() } = {}) {
         id: 'mic-quality',
         title: 'Microphone signal',
         status: 'warn',
-        summary: `Elevated mic level (${round(micNoiseFloorDb, 1)} dBFS) — speech and background sounds can affect this reading.`
+        summary: `Elevated mic level (${round(micNoiseFloorDb, 1)} dBFS) — speech and background sounds can affect this reading.${glitchNote}`,
+        ...micMeasured
       });
       deduct('mic-quality', 5, 'Elevated mic level');
     } else {
@@ -602,7 +612,8 @@ export function diagnoseSession(input = {}, { now = new Date() } = {}) {
         id: 'mic-quality',
         title: 'Microphone signal',
         status: 'ok',
-        summary: `Sample level ${round(micNoiseFloorDb, 1)} dBFS. No anomalies detected in the available readings.`
+        summary: `Sample level ${round(micNoiseFloorDb, 1)} dBFS. No anomalies detected in the available readings.${glitchNote}`,
+        ...micMeasured
       });
     }
   }

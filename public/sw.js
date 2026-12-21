@@ -1,8 +1,13 @@
-const CACHE_NAME = 'soundlint-v1';
+const CACHE_NAME = 'soundlint-v2';
 const SHELL_ASSETS = [
   '/',
   '/styles.css',
   '/app.js',
+  '/state.js',
+  '/audio.js',
+  '/probes.js',
+  '/render.js',
+  '/mic-processor.js',
   '/listening.js',
   '/reviews.js',
   '/icons.svg',

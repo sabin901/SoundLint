@@ -342,5 +342,74 @@ test('Chrome playback, routing, diagnostics, persistence and offline shell', asy
     await page.selectOption('#listen-profile','mic');
     assert.equal(await page.locator('.criterion').count(), 5);
     assert.ok(await page.evaluate(async () => (await fetch('/icons.svg')).ok));
+    assert.ok(await page.evaluate(async () => (await fetch('/mic-processor.js')).ok));
+  });
+
+  await t.test('mic worklet loads under CSP and catches impulse glitches on offline and live contexts', async t => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    const cspErrors = [];
+    page.on('pageerror', err => cspErrors.push(err.message));
+    page.on('console', msg => { if (msg.type() === 'error') cspErrors.push(msg.text()); });
+    await page.goto(base);
+    const { offlineStats, liveStats } = await page.evaluate(async () => {
+      // 1. Deterministic OfflineAudioContext (exact 32 × 128 render quanta = 4096 samples)
+      const offline = new OfflineAudioContext(2, 4096, 48000);
+      await offline.audioWorklet.addModule('/mic-processor.js');
+      const buf = offline.createBuffer(2, 4096, 48000);
+      const ch0 = buf.getChannelData(0);
+      const ch1 = buf.getChannelData(1);
+      // Biphasic impulse on ch0 (0 -> 0.8 -> -0.8 -> 0) and clipped sample on ch1 (tests multi-channel capture)
+      ch0[500] = 0.8;
+      ch0[501] = -0.8;
+      ch1[1200] = 1.0;
+      const src = offline.createBufferSource();
+      src.buffer = buf;
+      const offNode = new AudioWorkletNode(offline, 'mic-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      offNode.port.postMessage({ cmd: 'reset' });
+      const offResult = new Promise(resolve => {
+        offNode.port.onmessage = e => { if (e.data?.type === 'stats') resolve(e.data); };
+      });
+      src.connect(offNode).connect(offline.destination);
+      src.start();
+      await offline.startRendering();
+      offNode.port.postMessage({ cmd: 'flush' });
+      const offlineStats = await offResult;
+
+      // 2. Live AudioContext pull graph (worklet -> silentGain(0) -> destination)
+      const live = new AudioContext();
+      if (live.state === 'suspended') await live.resume();
+      await live.audioWorklet.addModule('/mic-processor.js');
+      const liveNode = new AudioWorkletNode(live, 'mic-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      const silentGain = live.createGain();
+      silentGain.gain.value = 0;
+      const osc = live.createOscillator();
+      osc.frequency.value = 440;
+      osc.connect(liveNode);
+      liveNode.connect(silentGain);
+      silentGain.connect(live.destination);
+      liveNode.port.postMessage({ cmd: 'reset' });
+      osc.start();
+      await new Promise(r => setTimeout(r, 150));
+      const liveResult = new Promise(resolve => {
+        liveNode.port.onmessage = e => { if (e.data?.type === 'stats') resolve(e.data); };
+      });
+      liveNode.port.postMessage({ cmd: 'flush' });
+      const liveStats = await liveResult;
+      liveNode.port.postMessage({ cmd: 'dispose' });
+      osc.stop();
+      liveNode.disconnect();
+      silentGain.disconnect();
+      liveNode.port.close();
+      await live.close();
+
+      return { offlineStats, liveStats };
+    });
+    assert.equal(cspErrors.length, 0, cspErrors.join('; '));
+    assert.equal(offlineStats.sampleCount, 4096);
+    assert.equal(offlineStats.clipCount, 1);
+    assert.ok(offlineStats.glitchCount >= 4, `Expected glitchCount >= 4, got ${offlineStats.glitchCount}`);
+    assert.ok(liveStats.sampleCount > 0, `Expected live sampleCount > 0, got ${liveStats.sampleCount}`);
+    assert.equal(liveStats.glitchCount, 0, `Pure 440 Hz sine should not trigger impulse glitches, got ${liveStats.glitchCount}`);
   });
 });

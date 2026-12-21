@@ -524,3 +524,133 @@ test('hosted reviews reject other origins, validate input and share only public 
   await handler({ method: 'POST', headers, body }, res);
   assert.equal(res.code, 429);
 });
+
+test('hosted reviews normalize trailing slashes, skip corrupt entries, and guard headers', async t => {
+  const { default: handler } = await import('../api/reviews.js');
+  const original = process.env;
+  const env = { ...process.env, KV_REST_API_URL: ' https://kv.test/// ', KV_REST_API_TOKEN: 'fixture' };
+  delete env.UPSTASH_REDIS_REST_URL;
+  delete env.UPSTASH_REDIS_REST_TOKEN;
+  process.env = env;
+  t.after(() => { process.env = original; });
+  let mode = 'normal';
+  let seenLimit = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://kv.test/multi-exec');
+    const [cmd] = JSON.parse(options.body);
+    if (mode === 'bad-shape') return Response.json({ error: 'unexpected' });
+    if (cmd[0] === 'INCR') return Response.json([{ result: ++seenLimit }, { result: 1 }]);
+    if (cmd[0] === 'LPUSH') return Response.json([{ result: 1 }, { result: 'OK' }]);
+    return Response.json([{
+      result: [
+        'not-json',
+        42,
+        '[]',
+        JSON.stringify({}),
+        JSON.stringify({ id: 'bad', guest: 'X', device: 'Y', rating: 9, body: 'Out of range rating', created: '2026-12-21T00:00:00Z' }),
+        JSON.stringify({ id: '1', guest: 'Sam', device: 'WH-1000XM5', rating: 5, body: 'Great ANC and balance.', created: '2026-12-21T00:00:00Z' })
+      ]
+    }]);
+  });
+  const makeRes = () => {
+    const hdrs = {};
+    return { hdrs, setHeader(k, v) { hdrs[k] = v; }, status(n) { this.code = n; return this; }, end() { this.ended = true; }, json(data) { this.data = data; } };
+  };
+  let res = makeRes();
+  await handler({ method: 'DELETE', headers: {} }, res);
+  assert.equal(res.code, 405);
+  res = makeRes();
+  await handler({ method: 'POST', headers: { 'content-type': 'application/json' }, body: {} }, res);
+  assert.equal(res.code, 403);
+  res = makeRes();
+  await handler({ method: 'POST', headers: { host: 'site.test', origin: 'https://site.test', 'content-type': 'application/jsonp' }, body: {} }, res);
+  assert.equal(res.code, 415);
+  res = makeRes();
+  await handler({ method: 'GET', headers: {} }, res);
+  assert.equal(res.code, 200);
+  assert.equal(res.data.length, 1);
+  assert.equal(res.data[0].device, 'WH-1000XM5');
+  seenLimit = 5;
+  res = makeRes();
+  await handler({
+    method: 'POST',
+    headers: { host: 'site.test', origin: 'https://site.test', 'content-type': 'application/json; charset=utf-8', 'x-forwarded-for': '203.0.113.10, 10.0.0.1' },
+    body: { guest: 'Sam', device: 'WH-1000XM5', rating: 5, body: 'Great ANC and balance.' }
+  }, res);
+  assert.equal(res.code, 429);
+  assert.equal(res.hdrs['Retry-After'], '60');
+  mode = 'bad-shape';
+  res = makeRes();
+  await handler({ method: 'GET', headers: {} }, res);
+  assert.equal(res.code, 503);
+});
+
+test('public/engine.mjs and service worker shell stay in sync with compiled frontend', async () => {
+  const fs = await import('node:fs/promises');
+  const path = await import('node:path');
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const [srcEngine, pubEngine, swCode] = await Promise.all([
+    fs.readFile(path.join(root, 'src/engine.mjs'), 'utf8'),
+    fs.readFile(path.join(root, 'public/engine.mjs'), 'utf8'),
+    fs.readFile(path.join(root, 'public/sw.js'), 'utf8')
+  ]);
+  assert.equal(pubEngine, srcEngine, 'public/engine.mjs drifted from src/engine.mjs');
+  for (const asset of ['/app.js', '/state.js', '/audio.js', '/probes.js', '/render.js', '/mic-processor.js', '/listening.js', '/reviews.js', '/engine.mjs']) {
+    assert.ok(swCode.includes(`'${asset}'`), `sw.js SHELL_ASSETS missing ${asset}`);
+  }
+});
+
+test('worklet mic glitch telemetry is surfaced without changing score deductions', () => {
+  const base = {
+    outputLabel: 'AirPods Pro',
+    outputGroupId: 'grp-airpods',
+    inputLabel: 'MacBook Pro Microphone',
+    inputGroupId: 'grp-mac',
+    sampleRate: 48000,
+    outputChannels: 2,
+    baseLatencyMs: 5,
+    outputLatencyMs: 12,
+    micActive: true,
+    micNoiseFloorDb: -58,
+    micDcOffset: 0.001,
+    micHumDb: -70,
+    micClipCount: 0,
+    micWhistleDb: 3,
+    clockJitterMs: 3.1
+  };
+  const clean = diagnoseSession({ ...base, micCaptureMode: 'analyser' });
+  const glitched = diagnoseSession({ ...base, micCaptureMode: 'worklet', micGlitchCount: 3 });
+  assert.equal(glitched.score, clean.score);
+  const micCheck = glitched.checks.find(c => c.id === 'mic-quality');
+  assert.equal(micCheck.measured.captureMode, 'worklet');
+  assert.equal(micCheck.measured.glitchCount, 3);
+  assert.match(micCheck.summary, /3 impulse spikes detected.*ungraded/);
+  const fractional = diagnoseSession({ ...base, micCaptureMode: 'worklet', micGlitchCount: 2.5 });
+  assert.equal(fractional.checks.find(c => c.id === 'mic-quality').measured.glitchCount, null);
+});
+
+test('multi-brand device profiles match cleanly and speakers avoid false headset HFP penalty', () => {
+  const cases = [
+    ['Sony WH-1000XM5', 'sony-wh-wf'],
+    ['Bose QuietComfort Ultra', 'bose-wireless'],
+    ['Beats Studio Pro', 'beats-wireless'],
+    ['Samsung Galaxy Buds3 Pro', 'samsung-buds'],
+    ['Fairphone Fairbuds', 'fairbuds'],
+    ['JBL Charge 5 Speaker', 'bluetooth-speaker']
+  ];
+  for (const [label, expectedId] of cases) {
+    assert.equal(diagnoseSession({ outputLabel: label, sampleRate: 48000, outputChannels: 2 }).profile.id, expectedId);
+  }
+  const speakerReport = diagnoseSession({
+    outputLabel: 'JBL Charge 5 Speaker',
+    outputGroupId: 'grp-spk',
+    inputLabel: 'JBL Charge 5 Speaker',
+    inputGroupId: 'grp-spk',
+    sampleRate: 48000,
+    outputChannels: 2,
+    micActive: true
+  });
+  const hfp = speakerReport.checks.find(c => c.id === 'hfp-mic-trap');
+  assert.equal(hfp.status, 'ok');
+  assert.equal(speakerReport.score, 100);
+});

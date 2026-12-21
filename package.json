@@ -5,9 +5,9 @@
   "type": "module",
   "description": "Privacy-first Bluetooth & wireless device diagnostics with real-time 10-band Web Audio EQ.",
   "scripts": {
-    "sync-engine": "cp src/engine.mjs public/engine.mjs",
+    "sync-engine": "node -e \"import('node:fs').then(fs => fs.copyFileSync('src/engine.mjs', 'public/engine.mjs'))\"",
     "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && npm run sync-engine && tsc",
+    "build": "npm run sync-engine && tsc",
     "start": "node server.mjs",
     "test": "node --test tests/engine.test.mjs",
     "test:browser": "npm run build && node --test tests/browser.test.mjs"

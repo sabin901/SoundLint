@@ -10,6 +10,7 @@
     "noUnusedParameters": true,
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
+    "noEmitOnError": true,
     "outDir": "./public",
     "rootDir": "./frontend",
     "skipLibCheck": true,
